@@ -5,7 +5,7 @@ from __future__ import annotations
 import inspect
 import math
 from dataclasses import dataclass
-from enum import StrEnum
+from enum import Enum
 from typing import Any, Awaitable, Callable
 
 
@@ -15,7 +15,7 @@ class CalibrationError(RuntimeError):
         self.code = code
 
 
-class CalibrationPhase(StrEnum):
+class CalibrationPhase(str, Enum):
     PREVIEW = "PREVIEW"
     VALIDATE_BASE_MODEL = "VALIDATE_BASE_MODEL"
     ZERO_CHECK = "ZERO_CHECK"
