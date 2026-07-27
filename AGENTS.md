@@ -31,3 +31,9 @@ and run the MCP protocol tests in `tests/test_cli.py`.
   user strings into Python source.
 - Persist job state atomically and prefer `job_id` for nested or duplicate jobs.
 - Do not claim a live Abaqus result from mocked tests.
+- Keep polishing model construction and contact extraction in fixed workers
+  driven by JSON payloads. Never interpolate user values into Python source.
+- A polishing calibration is successful only after an independent final job
+  passes G0-G7, including three-force balance and energy/penetration checks.
+- The fixed polishing workers require licensed Abaqus and are excluded from
+  ordinary CPython coverage; validate them through the explicit live gate.

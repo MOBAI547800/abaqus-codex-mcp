@@ -69,7 +69,7 @@ jobs:
 
           python -m venv .package-smoke
           & .\.package-smoke\Scripts\python.exe -m pip install --no-deps $wheel.FullName
-          & .\.package-smoke\Scripts\python.exe -c "import abaqus_mcp_server; from importlib.metadata import version; assert version('abaqus-codex-mcp') == '0.3.0'"
+          & .\.package-smoke\Scripts\python.exe -c "import abaqus_mcp_server; from importlib.metadata import version; assert version('abaqus-codex-mcp') == '0.4.0'"
 
           $sdistEntries = tar -tf $sdist.FullName
           if (-not ($sdistEntries -match '/pyproject.toml$')) {

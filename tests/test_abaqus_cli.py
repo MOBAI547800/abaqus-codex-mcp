@@ -117,6 +117,25 @@ class TestAbaqusCLIRunScript:
         with pytest.raises(AbaqusCLIError, match="Script not found"):
             await cli.run_python_script(Path("/nonexistent/script.py"))
 
+    @pytest.mark.asyncio
+    async def test_runs_fixed_cae_script_in_nogui_kernel(self, tmp_path):
+        script = tmp_path / "worker.py"
+        script.write_text("print('ok')", encoding="utf-8")
+        cli = AbaqusCLI(_config())
+        with patch.object(
+            cli, "_run", AsyncMock(return_value=AbaqusResult(0, "", "", 0.1))
+        ) as mock_run:
+            await cli.run_cae_script(
+                script, args=["payload.json", "result.json"]
+            )
+        assert mock_run.call_args[0][0] == [
+            "cae",
+            f"noGUI={script}",
+            "--",
+            "payload.json",
+            "result.json",
+        ]
+
 
 class TestAbaqusCLISubmitJob:
     @pytest.mark.asyncio
