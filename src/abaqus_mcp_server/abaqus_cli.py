@@ -99,6 +99,24 @@ class AbaqusCLI:
             timeout=timeout,
         )
 
+    async def run_cae_script(
+        self,
+        script_path: Path,
+        *,
+        args: list[str] | None = None,
+        cwd: Path | None = None,
+        timeout: int | None = None,
+    ) -> AbaqusResult:
+        """Run a fixed script inside the Abaqus/CAE kernel in noGUI mode."""
+        if not script_path.exists():
+            raise AbaqusCLIError(f"Script not found: {script_path}")
+        timeout = timeout or self._config.script_timeout
+        return await self._run(
+            ["cae", f"noGUI={script_path}", "--", *(args or [])],
+            cwd=cwd,
+            timeout=timeout,
+        )
+
     async def run_job(
         self,
         input_file: Path,
@@ -276,7 +294,9 @@ class AbaqusCLI:
 
         t0 = time.perf_counter()
         proc: asyncio.subprocess.Process | None = None
-        with tempfile.TemporaryDirectory(prefix="abaqus_mcp_process_") as temp_dir:
+        with tempfile.TemporaryDirectory(
+            prefix="abaqus_mcp_process_", ignore_cleanup_errors=True
+        ) as temp_dir:
             stdout_path = Path(temp_dir) / "stdout.txt"
             stderr_path = Path(temp_dir) / "stderr.txt"
 

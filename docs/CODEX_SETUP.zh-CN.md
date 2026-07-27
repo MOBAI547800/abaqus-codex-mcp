@@ -95,7 +95,20 @@ component、instance、region 不会拼接进 Python 源码。临时文件位于
 默认 pytest 测试不依赖 Abaqus；只有检测到真实 Abaqus 并实际执行后，才能
 报告 live verification 成功。
 
-## 6. 卸载
+## 6. 双砂带模型与力标定
+
+0.4.0 新增两个两阶段确认工具：
+
+- `build_dual_belt_polishing_model`
+- `calibrate_contact_force`
+
+配置 JSON、输出项目和标定项目都必须位于
+`ABAQUS_MCP_WORKSPACE_DIR`。第一次调用只返回规范化配置 SHA-256；第二次
+调用必须同时传 `confirmed=true` 和完全一致的
+`approved_config_sha256`。标定会产生多个真实 Abaqus 作业，只有独立 final
+job 的三路力、能量、穿透和 G0-G7 全部通过才返回 converged。
+
+## 7. 卸载
 
 ```powershell
 codex mcp remove abaqus

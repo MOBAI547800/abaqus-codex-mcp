@@ -1,0 +1,17 @@
+{
+  "schema_version": "1.0",
+  "project_name": "dual_belt_fine_only",
+  "stations": {
+    "rough": {
+      "enabled": false,
+      "big_pulley_diameter_mm": 63.0,
+      "small_pulley_diameter_mm": 24.0,
+      "center_distance_mm": 207.0,
+      "belt_width_mm": 30.0,
+      "target_force_N": 30.0,
+      "pretension_force_N": 90.0,
+      "friction_coefficient": 0.45,
+      "side": -1
+    }
+  }
+}
