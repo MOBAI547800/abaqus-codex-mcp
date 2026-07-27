@@ -39,6 +39,9 @@ class BackgroundSubmission:
     elapsed: float
     stdout_path: Path
     stderr_path: Path
+    observed_state: str = "submitted"
+    startup_message: str = ""
+    startup_probe_seconds: float = 0.0
 
 
 class AbaqusCLIError(Exception):
@@ -150,7 +153,11 @@ class AbaqusCLI:
             raise AbaqusCLIError(f"Input file not found: {input_file}")
         name = job_name or input_file.stem
         cpus = _validate_cpus(cpus, self._config.max_cpus)
-        probe = startup_timeout or self._config.background_startup_timeout
+        probe = (
+            self._config.background_startup_timeout
+            if startup_timeout is None
+            else startup_timeout
+        )
         if isinstance(probe, bool) or not 1 <= probe <= 300:
             raise AbaqusCLIError("startup_timeout must be an integer from 1 to 300")
         command = _build_windows_command(
@@ -179,15 +186,21 @@ class AbaqusCLI:
                     shell=False,
                     creationflags=creationflags,
                 )
-            deadline = time.monotonic() + min(float(probe), 1.0)
-            while process.poll() is None and time.monotonic() < deadline:
-                await asyncio.sleep(0.05)
+            observed_state, startup_message = await _probe_background_startup(
+                process,
+                job_name=name,
+                job_directory=(cwd or input_file.parent),
+                startup_timeout=float(probe),
+            )
             return BackgroundSubmission(
                 pid=process.pid,
                 returncode=process.poll(),
                 elapsed=time.perf_counter() - started,
                 stdout_path=stdout_path,
                 stderr_path=stderr_path,
+                observed_state=observed_state,
+                startup_message=startup_message,
+                startup_probe_seconds=float(probe),
             )
         except OSError as exc:
             raise AbaqusCLIError(f"Could not start Abaqus background job: {exc}") from exc
@@ -382,3 +395,102 @@ def _classify_sta_content(content: str) -> str:
     if content.strip():
         return "running"
     return JOB_UNKNOWN
+
+
+def reconcile_job_status(
+    file_status: str,
+    *,
+    launcher_returncode: int | None,
+    execution_mode: str,
+    initial_state: str | None = None,
+) -> str:
+    """Combine status-file evidence with launcher and registry evidence.
+
+    Status files remain authoritative. A non-zero launcher exit only turns an
+    otherwise unknown state into ``failed`` and therefore cannot overwrite a
+    verified successful ``.sta`` marker.
+    """
+    if file_status in {"running", "completed", "aborted", "failed"}:
+        return file_status
+    if launcher_returncode not in (None, 0):
+        return "failed"
+    if initial_state:
+        return initial_state
+    if execution_mode == "background" and launcher_returncode == 0:
+        return "submitted"
+    return JOB_UNKNOWN
+
+
+async def _probe_background_startup(
+    process: subprocess.Popen[bytes],
+    *,
+    job_name: str,
+    job_directory: Path,
+    startup_timeout: float,
+) -> tuple[str, str]:
+    """Observe launcher startup without waiting for the complete solve."""
+    probe_started = time.monotonic()
+    deadline, stable_running_window = _startup_probe_limits(
+        probe_started, startup_timeout
+    )
+    sta_path = job_directory / f"{job_name}.sta"
+    lck_path = job_directory / f"{job_name}.lck"
+
+    while True:
+        returncode = process.poll()
+        if returncode not in (None, 0):
+            return "failed", f"Launcher exited with code {returncode}"
+
+        if lck_path.exists():
+            return "running", "Observed Abaqus lock file"
+
+        if sta_path.exists():
+            sta_status = _classify_sta_content(
+                sta_path.read_text(encoding="utf-8", errors="replace")
+            )
+            if sta_status in {"failed", "aborted"}:
+                return "failed", f"Observed Abaqus .sta status: {sta_status}"
+            return (
+                "running" if sta_status == "running" else "submitted",
+                f"Observed Abaqus .sta status: {sta_status}",
+            )
+
+        now = time.monotonic()
+        if returncode == 0:
+            if _launcher_logs_indicate_failure(job_directory, job_name):
+                return "failed", "Launcher exited and Abaqus logs contain fatal/error"
+            return "submitted", "Launcher exited successfully after submission"
+        if now >= deadline:
+            return (
+                "startup_timeout",
+                "Startup confirmation timed out while launcher remained active",
+            )
+        if now - probe_started >= stable_running_window:
+            return "submitted", "Launcher remained active through the stable window"
+        await asyncio.sleep(min(0.05, max(0.0, deadline - now)))
+
+
+def _startup_probe_limits(
+    started_at: float, startup_timeout: float
+) -> tuple[float, float]:
+    """Return the configured hard deadline and the short stable-run window."""
+    return started_at + startup_timeout, min(1.0, startup_timeout)
+
+
+def _launcher_logs_indicate_failure(job_directory: Path, job_name: str) -> bool:
+    """Conservatively detect explicit startup failures in small log tails."""
+    for extension in (".msg", ".dat", ".log"):
+        path = job_directory / f"{job_name}{extension}"
+        if not path.exists():
+            continue
+        try:
+            tail = path.read_bytes()[-64_000:].decode("utf-8", errors="replace")
+        except OSError:
+            continue
+        lowered = tail.casefold()
+        if any(
+            marker in lowered
+            for marker in ("fatal", "***error", "error:", "error in")
+        ):
+            return True
+    return False

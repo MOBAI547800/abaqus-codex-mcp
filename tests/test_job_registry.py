@@ -90,3 +90,46 @@ def test_legacy_recursive_discovery(tmp_path):
     assert name == "old"
     assert directory == nested
     assert record is None
+
+
+def test_update_preserves_job_id_and_atomically_replaces_record(tmp_path):
+    inp = tmp_path / "beam.inp"
+    inp.write_text("*HEADING")
+    registry = JobRegistry(tmp_path)
+    pending = registry.new_record(
+        job_name="beam",
+        input_file=inp,
+        cpus=1,
+        execution_mode="background",
+        launcher_pid=None,
+        initial_state="pending",
+    )
+    registry.save(pending)
+    updated = registry.update(
+        pending,
+        launcher_pid=321,
+        initial_state="running",
+        launcher_returncode=None,
+    )
+    loaded = registry.load(pending.job_id)
+    assert updated.job_id == pending.job_id
+    assert loaded.job_id == pending.job_id
+    assert loaded.initial_state == "running"
+    assert loaded.launcher_pid == 321
+    assert loaded.updated_at
+
+
+def test_update_cannot_change_job_id(tmp_path):
+    inp = tmp_path / "beam.inp"
+    inp.write_text("*HEADING")
+    registry = JobRegistry(tmp_path)
+    record = registry.new_record(
+        job_name="beam",
+        input_file=inp,
+        cpus=1,
+        execution_mode="background",
+        launcher_pid=None,
+        initial_state="pending",
+    )
+    with pytest.raises(JobRegistryError, match="cannot change job_id"):
+        registry.update(record, job_id="a" * 32)

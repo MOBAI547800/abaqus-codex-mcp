@@ -6,6 +6,7 @@ from abaqus_mcp_server.abaqus_cli import (
     AbaqusCLI,
     AbaqusCLIError,
     AbaqusCLITimeoutError,
+    reconcile_job_status,
 )
 from abaqus_mcp_server.app import mcp
 from abaqus_mcp_server.config import AbaqusServerConfig
@@ -66,7 +67,12 @@ async def run_job(
         return f"Error: {exc}"
     except AbaqusCLIError as exc:
         return f"Error running job: {exc}"
-    status = await cli.get_job_status(resolved.stem, cwd=resolved.parent)
+    file_status = await cli.get_job_status(resolved.stem, cwd=resolved.parent)
+    status = reconcile_job_status(
+        file_status,
+        launcher_returncode=result.returncode,
+        execution_mode="synchronous",
+    )
     record = registry.new_record(
         job_name=resolved.stem,
         input_file=resolved,
@@ -96,5 +102,7 @@ async def run_job(
                 if verified
                 else "Result: not completed; inspect job_status and read_job_logs"
             ),
+            f"Inspect: job_status(job_id='{record.job_id}')",
+            f"Logs: read_job_logs(job_id='{record.job_id}')",
         ]
     )

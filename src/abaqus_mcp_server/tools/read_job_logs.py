@@ -63,6 +63,25 @@ async def read_job_logs(
             continue
         content = await cli.read_file(path, tail_lines=tail_lines)
         lines.append(truncate_output(content, cfg.max_output_chars))
+    if record is not None:
+        for label, relative_path in (
+            ("launcher stdout", record.launcher_stdout),
+            ("launcher stderr", record.launcher_stderr),
+        ):
+            path = registry.workspace / relative_path
+            lines.append(f"--- {label} ---")
+            if not path.exists():
+                lines.append("(file not found)")
+            else:
+                content = await cli.read_file(path, tail_lines=tail_lines)
+                lines.append(truncate_output(content, cfg.max_output_chars))
+        if record.last_error:
+            lines.extend(
+                [
+                    "--- registry launcher error ---",
+                    truncate_output(record.last_error, cfg.max_output_chars),
+                ]
+            )
     if warnings:
         lines.append("Registry warnings: " + "; ".join(warnings[:5]))
     return "\n".join(lines)

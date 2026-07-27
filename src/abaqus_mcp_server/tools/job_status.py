@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from abaqus_mcp_server.abaqus_cli import AbaqusCLI
+from abaqus_mcp_server.abaqus_cli import AbaqusCLI, reconcile_job_status
 from abaqus_mcp_server.app import mcp
 from abaqus_mcp_server.config import AbaqusServerConfig
 from abaqus_mcp_server.job_registry import JobRegistry, JobRegistryError
@@ -34,8 +34,13 @@ async def job_status(
         return f"Error resolving job: {exc}"
     cli = AbaqusCLI(cfg)
     status = await cli.get_job_status(name, cwd=directory)
-    if status == "unknown" and record is not None:
-        status = record.initial_state
+    if record is not None:
+        status = reconcile_job_status(
+            status,
+            launcher_returncode=record.launcher_returncode,
+            execution_mode=record.execution_mode,
+            initial_state=record.initial_state,
+        )
     lines = [
         f"=== Job Status: {name} ===",
         f"job_id: {record.job_id if record else '(legacy/unregistered)'}",
@@ -50,4 +55,9 @@ async def job_status(
         lines.extend([".sta tail:", truncate_output(tail, cfg.max_output_chars)])
     if warnings:
         lines.append("Registry warnings: " + "; ".join(warnings[:5]))
+    if record and record.last_error:
+        lines.append(
+            "launcher_error: "
+            + truncate_output(record.last_error, cfg.max_output_chars)
+        )
     return "\n".join(lines)
