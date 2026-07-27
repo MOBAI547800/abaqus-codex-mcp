@@ -9,6 +9,7 @@ from abaqus_mcp_server.abaqus_cli import AbaqusCLI, AbaqusCLIError
 from abaqus_mcp_server.app import mcp
 from abaqus_mcp_server.config import AbaqusServerConfig
 from abaqus_mcp_server.security import validate_path
+from abaqus_mcp_server.tool_annotations import EXECUTION
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +20,7 @@ logger = logging.getLogger(__name__)
     "IMPORTANT: This starts a potentially long-running computation and MUST "
     "be confirmed by the user. Set confirmed=True to proceed. "
     "Returns the job name and instructions for checking status.",
+    annotations=EXECUTION,
 )
 async def submit_job(
     input_file: str,

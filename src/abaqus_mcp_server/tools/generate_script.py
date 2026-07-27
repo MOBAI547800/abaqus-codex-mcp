@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import logging
+import math
+import re
 from pathlib import Path
 
 from abaqus_mcp_server.app import mcp
 from abaqus_mcp_server.config import AbaqusServerConfig
-from abaqus_mcp_server.security import validate_filename, validate_path
+from abaqus_mcp_server.security import SecurityError, validate_filename, validate_path
+from abaqus_mcp_server.tool_annotations import WORKSPACE_WRITE
 
 logger = logging.getLogger(__name__)
 
@@ -18,6 +21,7 @@ logger = logging.getLogger(__name__)
     "Returns a ready-to-run Python script that can be saved and executed "
     "via the run_script tool. Supports: static_analysis, modal_analysis, "
     "contact_analysis, and cantilever_beam.",
+    annotations=WORKSPACE_WRITE,
 )
 async def generate_script(
     task: str,
@@ -43,6 +47,12 @@ async def generate_script(
     except _json.JSONDecodeError as exc:
         return f"Error: Invalid JSON parameters: {exc}"
 
+    try:
+        _validate_model_name(model_name)
+        params = _validate_parameters(params)
+    except (SecurityError, ValueError) as exc:
+        return f"Error: Invalid model input: {exc}"
+
     # Validate output path
     try:
         output = validate_path(output_script, workspace=ws)
@@ -51,6 +61,11 @@ async def generate_script(
 
     if output.suffix.lower() not in (".py",):
         return "Error: output_script must have a .py extension."
+    if output.exists() and not cfg.allow_overwrite:
+        return (
+            f"Error: Output already exists: {output}. "
+            "Set ABAQUS_MCP_ALLOW_OVERWRITE=true to replace it."
+        )
 
     # Generate based on task type
     gen_fns = {
@@ -86,6 +101,60 @@ async def generate_script(
 
 
 # ── Template generators ──────────────────────────────────────────────────────
+
+_MODEL_NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,79}$")
+_PARAMETER_KEYS = {
+    "length",
+    "width",
+    "height",
+    "force",
+    "youngs_modulus",
+    "poissons_ratio",
+    "mesh_size",
+    "num_modes",
+}
+
+
+def _validate_model_name(name: str) -> None:
+    validate_filename(name)
+    if not _MODEL_NAME_RE.fullmatch(name):
+        raise ValueError(
+            "model_name must start with a letter and contain only letters, "
+            "digits, underscores, or hyphens (maximum 80 characters)"
+        )
+
+
+def _validate_parameters(parameters: object) -> dict[str, int | float]:
+    if not isinstance(parameters, dict):
+        raise ValueError("parameters must be a JSON object")
+
+    unknown = set(parameters) - _PARAMETER_KEYS
+    if unknown:
+        raise ValueError(f"unsupported parameter(s): {', '.join(sorted(unknown))}")
+
+    validated: dict[str, int | float] = {}
+    for key, value in parameters.items():
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"{key} must be a finite number")
+        if not math.isfinite(float(value)):
+            raise ValueError(f"{key} must be a finite number")
+        validated[key] = value
+
+    for key in ("length", "width", "height", "youngs_modulus", "mesh_size"):
+        if key in validated and validated[key] <= 0:
+            raise ValueError(f"{key} must be greater than zero")
+
+    if "poissons_ratio" in validated and not (
+        -1.0 < validated["poissons_ratio"] < 0.5
+    ):
+        raise ValueError("poissons_ratio must be between -1 and 0.5")
+
+    if "num_modes" in validated:
+        value = validated["num_modes"]
+        if not isinstance(value, int) or not 1 <= value <= 1000:
+            raise ValueError("num_modes must be an integer from 1 to 1000")
+
+    return validated
 
 
 def _generate_cantilever(name: str, p: dict) -> str:

@@ -1,0 +1,11 @@
+include AGENTS.md
+include CHANGELOG.md
+include CONTRIBUTING.md
+include LICENSE
+include README.md
+include UPSTREAM.md
+recursive-include .codex *.example
+recursive-include docs *.md
+recursive-include examples *.md *.inp
+recursive-include scripts *.ps1 *.py
+recursive-include tests *.py *.sta *.msg *.dat

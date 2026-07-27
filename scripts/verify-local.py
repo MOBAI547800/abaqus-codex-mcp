@@ -1,0 +1,80 @@
+"""Protocol-level local verification for an installed Abaqus Codex MCP server."""
+
+from __future__ import annotations
+
+import asyncio
+import argparse
+import os
+import sys
+from pathlib import Path
+
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
+
+
+async def main(*, execute_smoke: bool = False) -> None:
+    params = StdioServerParameters(
+        command=sys.executable,
+        args=["-m", "abaqus_mcp_server.cli", "serve"],
+        env=dict(os.environ),
+    )
+
+    async with stdio_client(params) as (read, write):
+        async with ClientSession(read, write) as session:
+            print("Initializing MCP session...", flush=True)
+            initialized = await session.initialize()
+            print("Listing tools...", flush=True)
+            tools = await session.list_tools()
+            print("Calling check_environment...", flush=True)
+            environment = await session.call_tool("check_environment", {})
+            print("Calling validate_workspace...", flush=True)
+            workspace = await session.call_tool(
+                "validate_workspace", {"create_if_missing": True}
+            )
+            smoke = None
+            if execute_smoke:
+                workspace_root = Path(
+                    os.environ.get("ABAQUS_MCP_WORKSPACE_DIR", "./abaqus_work")
+                ).resolve()
+                smoke_path = workspace_root / "scripts" / "codex_smoke.py"
+                smoke_path.parent.mkdir(parents=True, exist_ok=True)
+                smoke_path.write_text(
+                    'print("ABAQUS_CODEX_MCP_SMOKE_OK")\n', encoding="utf-8"
+                )
+                print("Calling run_script with explicit confirmation...", flush=True)
+                smoke = await session.call_tool(
+                    "run_script",
+                    {
+                        "script_path": "scripts/codex_smoke.py",
+                        "timeout_sec": 60,
+                        "confirmed": True,
+                    },
+                )
+
+            print(f"Server: {initialized.serverInfo.name}")
+            print(f"Instructions: {initialized.instructions}")
+            print("Tools:", ", ".join(sorted(tool.name for tool in tools.tools)))
+            print("\ncheck_environment:")
+            for block in environment.content:
+                if hasattr(block, "text"):
+                    print(block.text)
+            print("\nvalidate_workspace:")
+            for block in workspace.content:
+                if hasattr(block, "text"):
+                    print(block.text)
+            if smoke is not None:
+                print("\nrun_script smoke test:")
+                for block in smoke.content:
+                    if hasattr(block, "text"):
+                        print(block.text)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--execute-smoke",
+        action="store_true",
+        help="Run a harmless print-only script through Abaqus Python.",
+    )
+    args = parser.parse_args()
+    asyncio.run(main(execute_smoke=args.execute_smoke))

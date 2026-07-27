@@ -2,6 +2,32 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.2.0] — 2026-07-27
+
+### Added
+
+- OpenAI Codex `config.toml` example and Windows installation script
+- Codex-oriented MCP server instructions
+- Read/write/destructive MCP tool annotations
+- Chinese local deployment guide
+- Upstream provenance and repository guidance
+- Missing `.sta`, `.msg`, and `.dat` parser fixtures
+
+### Fixed
+
+- Support the documented `ABAQUS_COMMAND` variable while retaining the prefixed alias
+- Require explicit `confirmed=True` for `run_script`
+- Declare the direct `pydantic-settings` dependency
+- Make the clean-clone test suite reproducible
+- Prevent inherited Abaqus output handles from blocking nested MCP STDIO calls
+- Reject generated-script model names and parameters that could inject Python
+- Honor `ABAQUS_MCP_ALLOW_OVERWRITE=false` when generating scripts
+
+### Changed
+
+- Package distribution name is now `abaqus-codex-mcp`
+- Removed unrelated polishing-analysis artifacts from the reusable MCP distribution
+
 ## [0.1.0] — 2026-07-09
 
 ### Added

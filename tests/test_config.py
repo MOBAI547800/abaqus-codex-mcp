@@ -61,6 +61,18 @@ class TestConfigFromEnv:
         cfg = AbaqusServerConfig()
         assert cfg.abaqus_command == r"C:\custom\abaqus.bat"
 
+    def test_unprefixed_abaqus_command_compatibility(self, monkeypatch):
+        monkeypatch.delenv("ABAQUS_MCP_ABAQUS_COMMAND", raising=False)
+        monkeypatch.setenv("ABAQUS_COMMAND", r"D:\SIMULIA\Commands\abaqus.bat")
+        cfg = AbaqusServerConfig()
+        assert cfg.abaqus_command == r"D:\SIMULIA\Commands\abaqus.bat"
+
+    def test_prefixed_abaqus_command_takes_precedence(self, monkeypatch):
+        monkeypatch.setenv("ABAQUS_COMMAND", r"D:\legacy\abaqus.bat")
+        monkeypatch.setenv("ABAQUS_MCP_ABAQUS_COMMAND", r"D:\preferred\abaqus.bat")
+        cfg = AbaqusServerConfig()
+        assert cfg.abaqus_command == r"D:\preferred\abaqus.bat"
+
 
 class TestConfigHelpers:
     """Verify derived configuration helpers."""

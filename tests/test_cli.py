@@ -44,6 +44,26 @@ class TestServerStartup:
             )
 
     @pytest.mark.asyncio
+    async def test_codex_instructions_are_exposed(self):
+        async with mcp_connection(initialize=False) as session:
+            result = await session.initialize()
+            assert result.instructions
+            assert "check_environment" in result.instructions
+            assert "confirmed=true" in result.instructions
+
+    @pytest.mark.asyncio
+    async def test_tool_annotations_match_side_effects(self):
+        async with mcp_connection() as session:
+            result = await session.list_tools()
+            tools = {tool.name: tool for tool in result.tools}
+
+            assert tools["check_environment"].annotations.readOnlyHint is True
+            assert tools["job_status"].annotations.readOnlyHint is True
+            assert tools["generate_script"].annotations.readOnlyHint is False
+            assert tools["run_script"].annotations.readOnlyHint is False
+            assert tools["clean_job"].annotations.destructiveHint is True
+
+    @pytest.mark.asyncio
     async def test_server_responds_to_ping(self):
         """Server should respond to ping without error."""
         async with mcp_connection() as session:

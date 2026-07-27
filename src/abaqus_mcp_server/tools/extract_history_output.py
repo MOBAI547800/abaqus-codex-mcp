@@ -11,11 +11,13 @@ from abaqus_mcp_server.app import mcp
 from abaqus_mcp_server.config import AbaqusServerConfig
 from abaqus_mcp_server.odb_script_templates import make_history_output_script
 from abaqus_mcp_server.security import validate_path
+from abaqus_mcp_server.tool_annotations import WORKSPACE_WRITE
 
 logger = logging.getLogger(__name__)
 
 
 @mcp.tool(
+    annotations=WORKSPACE_WRITE,
     name="extract_history_output",
     description="Extract history output (time-series data) from an ODB file. "
     "Returns energy, reaction force, displacement history, or contact force "

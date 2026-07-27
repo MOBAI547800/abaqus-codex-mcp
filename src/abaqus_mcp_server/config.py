@@ -28,7 +28,7 @@ class AbaqusServerConfig(BaseSettings):
 
     # ── Abaqus command ──────────────────────────────────────────────
     abaqus_command: str = Field(
-        default="",
+        default_factory=lambda: os.environ.get("ABAQUS_COMMAND", ""),
         description="Path to the Abaqus launcher (abaqus.bat). Auto-detected if empty.",
     )
 

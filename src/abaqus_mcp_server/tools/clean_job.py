@@ -9,6 +9,7 @@ from abaqus_mcp_server.abaqus_cli import AbaqusCLI
 from abaqus_mcp_server.app import mcp
 from abaqus_mcp_server.config import AbaqusServerConfig
 from abaqus_mcp_server.security import validate_filename
+from abaqus_mcp_server.tool_annotations import DESTRUCTIVE
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +21,7 @@ logger = logging.getLogger(__name__)
     "IMPORTANT: This deletes files and MUST be confirmed by the user. "
     "Set confirmed=True to proceed. "
     "The .odb, .inp, and .cae files are never deleted.",
+    annotations=DESTRUCTIVE,
 )
 async def clean_job(
     job_name: str,

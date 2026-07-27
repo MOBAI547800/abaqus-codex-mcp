@@ -248,3 +248,15 @@ class TestAbaqusCLIRealRun:
         assert result.returncode == 0
         assert "hello_world" in result.stdout
         assert result.elapsed >= 0
+
+    @pytest.mark.asyncio
+    async def test_run_uses_file_backed_output_capture(self, tmp_path):
+        cfg = _config(abaqus_command="cmd.exe")
+        cli = AbaqusCLI(cfg)
+
+        result = await cli._run(
+            ["/c", "echo", "protocol_safe_output"], cwd=tmp_path, timeout=10
+        )
+
+        assert result.returncode == 0
+        assert "protocol_safe_output" in result.stdout

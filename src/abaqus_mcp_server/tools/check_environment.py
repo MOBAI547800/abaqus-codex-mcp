@@ -9,6 +9,7 @@ from pathlib import Path
 from abaqus_mcp_server.abaqus_cli import AbaqusCLI
 from abaqus_mcp_server.app import mcp
 from abaqus_mcp_server.config import AbaqusServerConfig
+from abaqus_mcp_server.tool_annotations import READ_ONLY
 
 logger = logging.getLogger(__name__)
 
@@ -17,6 +18,7 @@ logger = logging.getLogger(__name__)
     name="check_environment",
     description="Verify Abaqus installation and report MCP server configuration. "
     "Use this to check if Abaqus is available before running scripts or jobs.",
+    annotations=READ_ONLY,
 )
 async def check_environment() -> str:
     """Check the Abaqus installation and server environment."""
@@ -24,7 +26,7 @@ async def check_environment() -> str:
     cli = AbaqusCLI(cfg)
 
     lines = [
-        "=== Abaqus MCP Server Environment ===",
+        "=== Abaqus Codex MCP Environment ===",
         f"Python version: {sys.version}",
         f"Python executable: {sys.executable}",
         f"Abaqus command: {cli._abaqus_cmd}",

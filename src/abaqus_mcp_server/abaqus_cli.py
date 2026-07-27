@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -186,33 +187,47 @@ class AbaqusCLI:
         logger.info("Running: %s (cwd=%s, timeout=%ds)", " ".join(cmd), cwd, timeout)
 
         t0 = time.perf_counter()
-        try:
-            proc = await asyncio.create_subprocess_exec(
-                *cmd,
-                cwd=str(cwd),
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-            stdout_bytes, stderr_bytes = await asyncio.wait_for(
-                proc.communicate(), timeout=timeout
-            )
-        except asyncio.TimeoutError:
-            # Kill on timeout
-            try:
-                proc.kill()
-                await proc.wait()
-            except Exception:
-                pass
-            raise AbaqusCLITimeoutError(
-                f"Abaqus command timed out after {timeout}s: {' '.join(cmd)}"
-            )
+        proc: asyncio.subprocess.Process | None = None
+        with tempfile.TemporaryDirectory(prefix="abaqus_mcp_process_") as temp_dir:
+            stdout_path = Path(temp_dir) / "stdout.txt"
+            stderr_path = Path(temp_dir) / "stderr.txt"
+
+            # Abaqus batch launchers may spawn descendants that inherit stdout
+            # handles. Capturing with asyncio.PIPE can therefore wait forever for
+            # EOF inside an MCP STDIO process even after cmd.exe exits. File-backed
+            # capture isolates Abaqus output from the JSON-RPC transport.
+            with stdout_path.open("wb") as stdout_file, stderr_path.open(
+                "wb"
+            ) as stderr_file:
+                try:
+                    proc = await asyncio.create_subprocess_exec(
+                        *cmd,
+                        cwd=str(cwd),
+                        stdin=asyncio.subprocess.DEVNULL,
+                        stdout=stdout_file,
+                        stderr=stderr_file,
+                    )
+                    await asyncio.wait_for(proc.wait(), timeout=timeout)
+                except asyncio.TimeoutError:
+                    if proc is not None:
+                        try:
+                            proc.kill()
+                            await asyncio.wait_for(proc.wait(), timeout=5)
+                        except Exception:
+                            pass
+                    raise AbaqusCLITimeoutError(
+                        f"Abaqus command timed out after {timeout}s: {' '.join(cmd)}"
+                    )
+
+            stdout_bytes = stdout_path.read_bytes()
+            stderr_bytes = stderr_path.read_bytes()
 
         elapsed = time.perf_counter() - t0
         stdout = stdout_bytes.decode("utf-8", errors="replace")
         stderr = stderr_bytes.decode("utf-8", errors="replace")
 
         result = AbaqusResult(
-            returncode=proc.returncode or 0,
+            returncode=(proc.returncode if proc is not None else -1) or 0,
             stdout=stdout,
             stderr=stderr,
             elapsed=elapsed,

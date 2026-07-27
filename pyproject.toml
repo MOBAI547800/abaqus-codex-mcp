@@ -3,17 +3,17 @@ requires = ["setuptools>=68.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "abaqus-mcp-server"
-version = "0.1.0"
-description = "MCP server for Abaqus FEM automation — model generation, job submission, log monitoring, and result extraction"
+name = "abaqus-codex-mcp"
+version = "0.2.0"
+description = "Codex-ready MCP server for secure local Abaqus FEM automation"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
 authors = [
-    {name = "Abaqus MCP Server Contributors"}
+    {name = "Abaqus Codex MCP Contributors"}
 ]
-keywords = ["abaqus", "fem", "mcp", "model-context-protocol", "simulation", "finite-element", "cae", "engineering"]
+keywords = ["abaqus", "codex", "openai", "fem", "mcp", "model-context-protocol", "simulation", "finite-element", "cae", "engineering"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Science/Research",
@@ -24,6 +24,7 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Scientific/Engineering",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
@@ -31,23 +32,26 @@ classifiers = [
 dependencies = [
     "mcp>=1.28.0",
     "pydantic>=2.0",
+    "pydantic-settings>=2.5.2",
 ]
 
 [project.optional-dependencies]
 dev = [
+    "build>=1.2",
     "pytest>=7.0",
     "pytest-asyncio>=0.21",
     "pytest-cov>=4.0",
 ]
 
 [project.urls]
-Homepage = "https://github.com/YOUR_USERNAME/abaqus-mcp-server"
-Repository = "https://github.com/YOUR_USERNAME/abaqus-mcp-server.git"
-Issues = "https://github.com/YOUR_USERNAME/abaqus-mcp-server/issues"
-Changelog = "https://github.com/YOUR_USERNAME/abaqus-mcp-server/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/MOBAI547800/abaqus-codex-mcp"
+Repository = "https://github.com/MOBAI547800/abaqus-codex-mcp.git"
+Issues = "https://github.com/MOBAI547800/abaqus-codex-mcp/issues"
+Changelog = "https://github.com/MOBAI547800/abaqus-codex-mcp/blob/main/CHANGELOG.md"
 
 [project.scripts]
 abaqus-mcp = "abaqus_mcp_server.cli:main"
+abaqus-codex-mcp = "abaqus_mcp_server.cli:main"
 
 [tool.setuptools.package-dir]
 "" = "src"

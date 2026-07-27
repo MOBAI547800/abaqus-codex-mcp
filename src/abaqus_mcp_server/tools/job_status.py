@@ -9,6 +9,7 @@ from abaqus_mcp_server.abaqus_cli import AbaqusCLI
 from abaqus_mcp_server.app import mcp
 from abaqus_mcp_server.config import AbaqusServerConfig
 from abaqus_mcp_server.security import validate_path
+from abaqus_mcp_server.tool_annotations import READ_ONLY
 
 logger = logging.getLogger(__name__)
 
@@ -18,6 +19,7 @@ logger = logging.getLogger(__name__)
     description="Check the status of an Abaqus job. Reads the .sta and .lck files "
     "to determine if the job is running, completed, failed, or aborted. "
     "Returns the current status, step progress, and any warnings from .msg.",
+    annotations=READ_ONLY,
 )
 async def job_status(job_name: str) -> str:
     """Query the status of an Abaqus job by name."""

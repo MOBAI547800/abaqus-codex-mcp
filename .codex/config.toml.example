@@ -1,0 +1,16 @@
+[mcp_servers.abaqus]
+command = "D:\\path\\to\\abaqus-codex-mcp\\.venv\\Scripts\\python.exe"
+args = ["-m", "abaqus_mcp_server.cli", "serve"]
+cwd = "D:\\path\\to\\abaqus-codex-mcp"
+startup_timeout_sec = 30
+tool_timeout_sec = 7200
+default_tools_approval_mode = "writes"
+enabled = true
+
+[mcp_servers.abaqus.env]
+ABAQUS_COMMAND = "D:\\SIMULIA\\Commands\\abaqus.bat"
+ABAQUS_MCP_WORKSPACE_DIR = "D:\\AbaqusCodexWorkspace"
+ABAQUS_MCP_MAX_CPUS = "4"
+ABAQUS_MCP_SCRIPT_TIMEOUT = "300"
+ABAQUS_MCP_JOB_TIMEOUT = "3600"
+ABAQUS_MCP_LOG_LEVEL = "WARNING"

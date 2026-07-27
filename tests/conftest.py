@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import tempfile
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -20,14 +21,14 @@ def temp_workspace() -> Path:
 
 
 @asynccontextmanager
-async def mcp_connection():
+async def mcp_connection(*, initialize: bool = True):
     """Context manager that spawns the MCP server and returns an initialized session.
 
     Use this in tests with ``async with mcp_connection() as session:``
     to avoid anyio cancel-scope issues with async generator fixtures.
     """
     server_params = StdioServerParameters(
-        command="python",
+        command=sys.executable,
         args=["-m", "abaqus_mcp_server.cli", "serve"],
         env={
             **os.environ,
@@ -37,5 +38,6 @@ async def mcp_connection():
 
     async with stdio_client(server_params) as (read, write):
         async with ClientSession(read, write) as session:
-            await session.initialize()
+            if initialize:
+                await session.initialize()
             yield session

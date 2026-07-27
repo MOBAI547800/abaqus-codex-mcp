@@ -1,20 +1,21 @@
-# Contributing to Abaqus MCP Server
+# Contributing to Abaqus Codex MCP
 
-Thanks for your interest in contributing! This project aims to make Abaqus FEM simulation accessible through Claude Code and MCP.
+Thanks for your interest in contributing! This project makes local Abaqus FEM
+automation available to OpenAI Codex through MCP.
 
 ## Getting Started
 
 ```bash
 # Clone and set up
-git clone https://github.com/YOUR_USERNAME/abaqus-mcp-server.git
-cd abaqus-mcp-server
+git clone https://github.com/MOBAI547800/abaqus-codex-mcp.git
+cd abaqus-codex-mcp
 pip install -e ".[dev]"
 ```
 
 ## Development Workflow
 
 1. **Fork and branch** — create a feature branch from `main`
-2. **Write tests** — every new tool or parser should have tests
+2. **Write tests** — every new tool, parser, annotation, or confirmation gate should have tests
 3. **Run tests** — `python -m pytest tests/ -v`
 4. **Open a PR** — describe what you changed and why
 
@@ -36,9 +37,10 @@ src/abaqus_mcp_server/
 
 1. Create `src/abaqus_mcp_server/tools/my_tool.py`
 2. Import `mcp` from `abaqus_mcp_server.app` and decorate with `@mcp.tool()`
-3. Always call `security.validate_path()` before any filesystem operation
+3. Always call `security.validate_path()` before any user-controlled filesystem operation
 4. Add the import to `src/abaqus_mcp_server/tools/__init__.py`
 5. Add tests to `tests/`
+6. Add accurate MCP `ToolAnnotations` for Codex approval handling
 
 ## Security Rules
 
@@ -47,6 +49,8 @@ src/abaqus_mcp_server/
 - **Never** allow arbitrary shell execution
 - All dangerous tools must require `confirmed=True`
 - Path traversal (`../../`) must be rejected
+- Abaqus subprocesses must use `stdin=DEVNULL` and file-backed output capture so
+  JSON-RPC STDIO is never inherited by solver processes
 
 ## Testing
 
@@ -74,7 +78,7 @@ python -m pytest tests/ --cov=abaqus_mcp_server --cov-report=html
 
 - Follow PEP 8
 - Use type annotations for all function signatures
-- Tool docstrings are critical — they're the LLM's only documentation for each tool
+- Tool docstrings, server instructions, and annotations are part of the Codex contract
 - Use `from __future__ import annotations` at the top of every module
 
 ## Questions?

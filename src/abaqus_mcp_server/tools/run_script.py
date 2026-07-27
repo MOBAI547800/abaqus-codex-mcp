@@ -9,6 +9,7 @@ from abaqus_mcp_server.abaqus_cli import AbaqusCLI, AbaqusCLIError
 from abaqus_mcp_server.app import mcp
 from abaqus_mcp_server.config import AbaqusServerConfig
 from abaqus_mcp_server.security import validate_path
+from abaqus_mcp_server.tool_annotations import EXECUTION
 
 logger = logging.getLogger(__name__)
 
@@ -19,12 +20,23 @@ logger = logging.getLogger(__name__)
     "The Abaqus Python has access to odbAccess and other Abaqus-specific modules. "
     "The script path must be within the workspace. "
     "This tool requires user confirmation before execution.",
+    annotations=EXECUTION,
 )
 async def run_script(
     script_path: str,
     timeout_sec: int | None = None,
+    confirmed: bool = False,
 ) -> str:
     """Execute a Python script through the Abaqus Python interpreter."""
+    if not confirmed:
+        return (
+            "Script execution requires confirmation. "
+            "Call this tool again with confirmed=True to proceed.\n\n"
+            f"Script: {script_path}\n"
+            f"Timeout: {timeout_sec if timeout_sec is not None else 'server default'} seconds\n\n"
+            "Abaqus Python scripts can create or modify files in the configured workspace."
+        )
+
     cfg = AbaqusServerConfig()
     ws = cfg.resolve_workspace()
 

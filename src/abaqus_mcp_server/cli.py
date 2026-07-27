@@ -9,8 +9,8 @@ import sys
 def main(argv: list[str] | None = None) -> None:
     """Parse command-line arguments and run the server."""
     parser = argparse.ArgumentParser(
-        prog="abaqus-mcp",
-        description="Abaqus MCP Server — FEM automation via MCP",
+        prog="abaqus-codex-mcp",
+        description="Abaqus Codex MCP - FEM automation via MCP",
     )
     subparsers = parser.add_subparsers(dest="command", help="sub-commands")
 

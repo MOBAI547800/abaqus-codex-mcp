@@ -10,6 +10,7 @@ from abaqus_mcp_server.app import mcp
 from abaqus_mcp_server.config import AbaqusServerConfig
 from abaqus_mcp_server.constants import ERROR_KEYWORDS, WARNING_KEYWORDS
 from abaqus_mcp_server.security import truncate_output, validate_filename
+from abaqus_mcp_server.tool_annotations import READ_ONLY
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +22,7 @@ LOG_TYPES = ["sta", "msg", "dat", "log"]
     description="Read the output logs from an Abaqus job (.sta, .msg, .dat, .log). "
     "Automatically extracts errors, warnings, and key diagnostic information. "
     "Use this to diagnose job failures or monitor progress.",
+    annotations=READ_ONLY,
 )
 async def read_job_logs(
     job_name: str,

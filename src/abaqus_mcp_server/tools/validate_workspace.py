@@ -9,6 +9,7 @@ from pathlib import Path
 from abaqus_mcp_server.app import mcp
 from abaqus_mcp_server.config import AbaqusServerConfig
 from abaqus_mcp_server.security import SecurityError, validate_path
+from abaqus_mcp_server.tool_annotations import WORKSPACE_WRITE
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +21,7 @@ WORKSPACE_SUBDIRS = ["jobs", "scripts", "results", "logs"]
     description="Validate that the workspace directory is properly set up. "
     "Creates required subdirectories (jobs/, scripts/, results/, logs/) if "
     "create_if_missing is True. Use this before running jobs.",
+    annotations=WORKSPACE_WRITE,
 )
 async def validate_workspace(
     create_if_missing: bool = True,
