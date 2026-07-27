@@ -3,6 +3,7 @@
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![MCP](https://img.shields.io/badge/MCP-stdio-orange)](https://modelcontextprotocol.io/)
+[![CI](https://github.com/MOBAI547800/abaqus-codex-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/MOBAI547800/abaqus-codex-mcp/actions/workflows/ci.yml)
 
 A secure local STDIO MCP server that lets OpenAI Codex automate Abaqus FEM
 workflows: create model scripts, submit jobs, monitor solver logs, and extract
@@ -23,6 +24,7 @@ See [UPSTREAM.md](UPSTREAM.md) for provenance and the maintained differences.
 - Stable job IDs with separate background submission and synchronous solve tools.
 - Static ODB worker plus JSON payloads; selectors never enter generated source.
 - Reproducible protocol tests, including the parser fixtures missing upstream.
+- Windows CI across Python 3.10 and 3.14 with coverage and package gates.
 - Both `ABAQUS_COMMAND` and `ABAQUS_MCP_ABAQUS_COMMAND` are supported.
 - Abaqus-specific project artifacts are excluded from the reusable server distribution.
 
@@ -149,6 +151,11 @@ python -m venv .venv
 
 The default suite does not require Abaqus. A real local verification can be run
 after installation through the safe `check_environment` tool.
+
+GitHub Actions runs the mocked test suite on Windows with Python 3.10 and 3.14,
+enforces at least 75% package coverage, builds both distribution formats, and
+smoke-installs the wheel. A licensed Abaqus solve remains a local verification
+because GitHub-hosted runners do not include Abaqus or its license.
 
 ## Security model
 

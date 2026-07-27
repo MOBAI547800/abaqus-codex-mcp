@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 - Background `submit_job` and synchronous `run_job`
 - SHA-256-bound script approval, AST risk screening, and generation manifests
 - Package/source identity in `check_environment`
+- Windows GitHub Actions CI for Python 3.10 and 3.14 with coverage, build, and
+  wheel-install gates
 
 ### Fixed
 
