@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
+import subprocess
 import tempfile
 import time
 from dataclasses import dataclass
@@ -26,6 +28,17 @@ class AbaqusResult:
     stdout: str
     stderr: str
     elapsed: float  # seconds
+
+
+@dataclass
+class BackgroundSubmission:
+    """Result of starting an Abaqus launcher without waiting for the solve."""
+
+    pid: int
+    returncode: int | None
+    elapsed: float
+    stdout_path: Path
+    stderr_path: Path
 
 
 class AbaqusCLIError(Exception):
@@ -57,6 +70,7 @@ class AbaqusCLI:
         self,
         script_path: Path,
         *,
+        args: list[str] | None = None,
         cwd: Path | None = None,
         timeout: int | None = None,
     ) -> AbaqusResult:
@@ -77,12 +91,12 @@ class AbaqusCLI:
 
         timeout = timeout or self._config.script_timeout
         return await self._run(
-            ["python", str(script_path)],
+            ["python", str(script_path), *(args or [])],
             cwd=cwd,
             timeout=timeout,
         )
 
-    async def submit_job(
+    async def run_job(
         self,
         input_file: Path,
         *,
@@ -91,7 +105,7 @@ class AbaqusCLI:
         cwd: Path | None = None,
         timeout: int | None = None,
     ) -> AbaqusResult:
-        """Submit an Abaqus analysis job.
+        """Run an Abaqus analysis synchronously in interactive mode.
 
         Equivalent to: ``abaqus job=<name> input=<file> cpus=<n> interactive``
 
@@ -106,7 +120,7 @@ class AbaqusCLI:
             raise AbaqusCLIError(f"Input file not found: {input_file}")
 
         name = job_name or input_file.stem
-        cpus = min(cpus, self._config.max_cpus)
+        cpus = _validate_cpus(cpus, self._config.max_cpus)
         timeout = timeout or self._config.job_timeout
 
         return await self._run(
@@ -119,6 +133,67 @@ class AbaqusCLI:
             cwd=cwd or input_file.parent,
             timeout=timeout,
         )
+
+    async def submit_job_background(
+        self,
+        input_file: Path,
+        *,
+        stdout_path: Path,
+        stderr_path: Path,
+        job_name: str | None = None,
+        cpus: int = 1,
+        cwd: Path | None = None,
+        startup_timeout: int | None = None,
+    ) -> BackgroundSubmission:
+        """Start an Abaqus background job and return after a short probe."""
+        if not input_file.exists():
+            raise AbaqusCLIError(f"Input file not found: {input_file}")
+        name = job_name or input_file.stem
+        cpus = _validate_cpus(cpus, self._config.max_cpus)
+        probe = startup_timeout or self._config.background_startup_timeout
+        if isinstance(probe, bool) or not 1 <= probe <= 300:
+            raise AbaqusCLIError("startup_timeout must be an integer from 1 to 300")
+        command = _build_windows_command(
+            self._abaqus_cmd,
+            [
+                f"job={name}",
+                f"input={input_file.name}",
+                f"cpus={cpus}",
+                "background",
+            ],
+        )
+        stdout_path.parent.mkdir(parents=True, exist_ok=True)
+        stderr_path.parent.mkdir(parents=True, exist_ok=True)
+        creationflags = _creation_flags()
+        started = time.perf_counter()
+        try:
+            with stdout_path.open("ab", buffering=0) as stdout_file, stderr_path.open(
+                "ab", buffering=0
+            ) as stderr_file:
+                process = subprocess.Popen(
+                    command,
+                    cwd=str(cwd or input_file.parent),
+                    stdin=subprocess.DEVNULL,
+                    stdout=stdout_file,
+                    stderr=stderr_file,
+                    shell=False,
+                    creationflags=creationflags,
+                )
+            deadline = time.monotonic() + min(float(probe), 1.0)
+            while process.poll() is None and time.monotonic() < deadline:
+                await asyncio.sleep(0.05)
+            return BackgroundSubmission(
+                pid=process.pid,
+                returncode=process.poll(),
+                elapsed=time.perf_counter() - started,
+                stdout_path=stdout_path,
+                stderr_path=stderr_path,
+            )
+        except OSError as exc:
+            raise AbaqusCLIError(f"Could not start Abaqus background job: {exc}") from exc
+
+    # Backward-compatible internal alias: this remains synchronous.
+    submit_job = run_job
 
     async def get_job_status(self, job_name: str, *, cwd: Path) -> str:
         """Check the status of a job by reading its ``.sta`` and ``.lck`` files.
@@ -206,15 +281,19 @@ class AbaqusCLI:
                         stdin=asyncio.subprocess.DEVNULL,
                         stdout=stdout_file,
                         stderr=stderr_file,
+                        creationflags=_creation_flags(),
                     )
                     await asyncio.wait_for(proc.wait(), timeout=timeout)
                 except asyncio.TimeoutError:
                     if proc is not None:
                         try:
-                            proc.kill()
+                            await _terminate_process_tree(proc.pid)
                             await asyncio.wait_for(proc.wait(), timeout=5)
                         except Exception:
-                            pass
+                            try:
+                                proc.kill()
+                            except ProcessLookupError:
+                                pass
                     raise AbaqusCLITimeoutError(
                         f"Abaqus command timed out after {timeout}s: {' '.join(cmd)}"
                     )
@@ -253,6 +332,43 @@ def _build_windows_command(abaqus_path: str, args: list[str]) -> list[str]:
     ``endlocal`` doesn't destroy the environment mid-execution.
     """
     return ["cmd.exe", "/c", "call", abaqus_path, *args]
+
+
+def _validate_cpus(cpus: int, maximum: int) -> int:
+    if isinstance(cpus, bool) or not isinstance(cpus, int):
+        raise AbaqusCLIError("cpus must be an integer")
+    if not 1 <= cpus <= maximum:
+        raise AbaqusCLIError(f"cpus must be between 1 and {maximum}")
+    return cpus
+
+
+def _creation_flags() -> int:
+    if os.name != "nt":
+        return 0
+    return subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
+
+
+async def _terminate_process_tree(pid: int) -> None:
+    """Terminate one owned process tree using fixed arguments."""
+    if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
+        raise AbaqusCLIError("Invalid process ID for termination")
+    if os.name == "nt":
+        process = await asyncio.create_subprocess_exec(
+            "taskkill.exe",
+            "/PID",
+            str(pid),
+            "/T",
+            "/F",
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+        await asyncio.wait_for(process.wait(), timeout=15)
+        return
+    try:
+        os.kill(pid, 15)
+    except ProcessLookupError:
+        return
 
 
 def _classify_sta_content(content: str) -> str:

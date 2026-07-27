@@ -78,6 +78,30 @@ class AbaqusServerConfig(BaseSettings):
         description="Allow tools to overwrite existing files. If False, an error is returned instead.",
     )
 
+    allow_high_risk_scripts: bool = Field(
+        default=False,
+        description="Allow explicitly approved high-risk scripts. Disabled by default.",
+    )
+
+    script_max_bytes: int = Field(
+        default=2_000_000,
+        ge=1_024,
+        le=100_000_000,
+        description="Maximum user script size accepted by run_script.",
+    )
+
+    keep_temp_artifacts: bool = Field(
+        default=False,
+        description="Keep internal temporary artifacts for diagnostics.",
+    )
+
+    background_startup_timeout: int = Field(
+        default=30,
+        ge=1,
+        le=300,
+        description="Maximum initial probe time for background job submission.",
+    )
+
     # ── Logging ─────────────────────────────────────────────────────
     log_level: str = Field(
         default="WARNING",

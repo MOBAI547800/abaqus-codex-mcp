@@ -1,6 +1,6 @@
 *HEADING
 Cantilever beam — linear elastic static analysis
-*NODE
+*NODE, NSET=ALL
 1, 0.0, 0.0, 0.0
 2, 0.0, 0.5, 0.0
 3, 0.0, 1.0, 0.0
@@ -30,6 +30,8 @@ Cantilever beam — linear elastic static analysis
 *STEP, NLGEOM=NO
 *STATIC
 0.1, 1.0
+*OUTPUT, FIELD, VARIABLE=PRESELECT
+*OUTPUT, HISTORY, VARIABLE=PRESELECT
 *CLOAD
 7, 2, -100.0
 8, 2, -100.0

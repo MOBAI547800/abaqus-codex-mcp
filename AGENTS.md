@@ -23,6 +23,11 @@ and run the MCP protocol tests in `tests/test_cli.py`.
 - Never use `shell=True`.
 - Validate user-provided paths through `security.validate_path`.
 - Mark tools accurately with MCP read/write/destructive annotations.
-- Keep explicit `confirmed=true` gates for script execution, solve submission,
-  and file deletion.
+- Keep explicit `confirmed=true` gates for background submission, synchronous
+  solving, and file deletion.
+- Keep `run_script` approval bound to the current SHA-256 and block high-risk
+  AST findings by default. Never describe this as an OS sandbox.
+- Keep ODB selectors in JSON payloads consumed by the fixed worker; never insert
+  user strings into Python source.
+- Persist job state atomically and prefer `job_id` for nested or duplicate jobs.
 - Do not claim a live Abaqus result from mocked tests.

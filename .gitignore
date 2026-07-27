@@ -57,6 +57,9 @@ Desktop.ini
 htmlcov/
 .coverage
 coverage.xml
+.local_backup/
+.mcp_state/
+.mcp_tmp/
 
 # MyPy
 .mypy_cache/

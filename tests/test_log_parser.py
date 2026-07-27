@@ -121,8 +121,8 @@ class TestOdbScriptTemplates:
         script = make_odb_summary_script("/path/to/test.odb")
         assert "openOdb" in script
         assert "odbAccess" in script
-        assert "ODB_JSON_START" in script
-        assert "ODB_JSON_END" in script
+        assert "/path/to/test.odb" not in script
+        assert "json.loads" in script
 
     def test_field_output_script_is_valid_python(self):
         script = make_field_output_script(
@@ -130,16 +130,19 @@ class TestOdbScriptTemplates:
         )
         ast.parse(script)
 
-    def test_field_output_script_includes_component(self):
+    def test_field_output_script_does_not_include_component(self):
         script = make_field_output_script(
             "test.odb", "Step-1", -1, "S", component="Mises"
         )
-        assert "Mises" in script
+        assert "Mises" not in script
+        assert "getScalarField" in script
 
     def test_history_output_script_is_valid_python(self):
         script = make_history_output_script("test.odb", "Step-1", "ALLIE")
         ast.parse(script)
 
-    def test_history_output_script_includes_region(self):
+    def test_history_output_script_does_not_include_region_or_variable(self):
         script = make_history_output_script("test.odb", "Step-1", "ALLIE")
-        assert "ALLIE" in script
+        assert "ALLIE" not in script
+        assert "Step-1" not in script
+        assert "for time_value, output_value in outputs[variable].data" in script

@@ -136,19 +136,22 @@ class TestAbaqusCLISubmitJob:
             assert len(job_arg) == 1
 
     @pytest.mark.asyncio
-    async def test_caps_cpus_at_max(self, tmp_path):
+    async def test_rejects_cpus_above_max(self, tmp_path):
         inp = tmp_path / "test.inp"
         inp.write_text("*HEADING")
 
         cfg = _config(max_cpus=4)
         cli = AbaqusCLI(cfg)
-        with patch.object(
-            cli, "_run", AsyncMock(return_value=AbaqusResult(0, "", "", 1.0))
-        ) as mock_run:
+        with pytest.raises(AbaqusCLIError, match="between 1 and 4"):
             await cli.submit_job(inp, cpus=16, cwd=tmp_path)
-            call_args = mock_run.call_args[0][0]
-            cpus_arg = [a for a in call_args if a.startswith("cpus=")]
-            assert cpus_arg == ["cpus=4"]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("invalid", [0, -1, True])
+    async def test_rejects_invalid_cpus(self, tmp_path, invalid):
+        inp = tmp_path / "test.inp"
+        inp.write_text("*HEADING")
+        with pytest.raises(AbaqusCLIError, match="cpus"):
+            await AbaqusCLI(_config()).submit_job(inp, cpus=invalid, cwd=tmp_path)
 
     @pytest.mark.asyncio
     async def test_raises_when_inp_missing(self):
@@ -229,6 +232,24 @@ class TestAbaqusCLITimeout:
         with patch.object(cli, "_run", AsyncMock(side_effect=AbaqusCLITimeoutError("timed out"))):
             with pytest.raises(AbaqusCLITimeoutError):
                 await cli.run_python_script(script, timeout=1)
+
+    @pytest.mark.asyncio
+    async def test_timeout_terminates_owned_process_tree(self, tmp_path):
+        cli = AbaqusCLI(_config())
+        process = AsyncMock()
+        process.pid = 4321
+        process.returncode = None
+        process.wait = AsyncMock(side_effect=[asyncio.TimeoutError, None])
+        with patch(
+            "abaqus_mcp_server.abaqus_cli.asyncio.create_subprocess_exec",
+            AsyncMock(return_value=process),
+        ), patch(
+            "abaqus_mcp_server.abaqus_cli._terminate_process_tree",
+            AsyncMock(),
+        ) as terminate:
+            with pytest.raises(AbaqusCLITimeoutError):
+                await cli._run(["information=release"], cwd=tmp_path, timeout=1)
+        terminate.assert_awaited_once_with(4321)
 
 
 class TestAbaqusCLIRealRun:

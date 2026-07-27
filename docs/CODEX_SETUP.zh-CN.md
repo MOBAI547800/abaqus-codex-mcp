@@ -68,8 +68,25 @@ default_tools_approval_mode = "writes"
 ```
 
 Codex 会自动运行标记为只读的环境、状态和日志工具；写文件、运行脚本、
-提交求解或清理文件时会请求批准。`run_script`、`submit_job`、`clean_job`
+提交求解或清理文件时会请求批准。`submit_job`、`run_job`、`clean_job`
 还要求工具参数中显式提供 `confirmed=true`。
+
+`submit_job` 使用 `background`，尽快返回 `job_id`；`run_job` 使用
+`interactive` 并等待求解结束。后续查询、读日志和清理优先传 `job_id`，同名
+作业不会被静默选错。
+
+`run_script` 使用两阶段批准：第一次调用只返回当前脚本的 SHA-256 和 AST
+风险项；第二次必须同时传 `confirmed=true` 与完全一致的
+`approved_sha256`。高风险脚本默认禁用。该机制只限制路径、绑定内容并阻止
+明显高风险代码，不是操作系统级沙箱；真正隔离应使用低权限 Windows 账户、
+虚拟机或专用计算节点。
+
+ODB 提取使用固定 `odb_worker.py` 和 JSON payload，用户的 step、variable、
+component、instance、region 不会拼接进 Python 源码。临时文件位于唯一的
+`.mcp_tmp` 会话中，CSV 默认不覆盖，成功后才原子发布。
+
+默认 pytest 测试不依赖 Abaqus；只有检测到真实 Abaqus 并实际执行后，才能
+报告 live verification 成功。
 
 ## 6. 卸载
 

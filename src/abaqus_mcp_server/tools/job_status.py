@@ -1,85 +1,53 @@
-"""Query the status of a submitted Abaqus job."""
+"""Resolve a stable job reference and report Abaqus status."""
 
 from __future__ import annotations
-
-import logging
-from pathlib import Path
 
 from abaqus_mcp_server.abaqus_cli import AbaqusCLI
 from abaqus_mcp_server.app import mcp
 from abaqus_mcp_server.config import AbaqusServerConfig
-from abaqus_mcp_server.security import validate_path
+from abaqus_mcp_server.job_registry import JobRegistry, JobRegistryError
+from abaqus_mcp_server.security import truncate_output
 from abaqus_mcp_server.tool_annotations import READ_ONLY
-
-logger = logging.getLogger(__name__)
 
 
 @mcp.tool(
     name="job_status",
-    description="Check the status of an Abaqus job. Reads the .sta and .lck files "
-    "to determine if the job is running, completed, failed, or aborted. "
-    "Returns the current status, step progress, and any warnings from .msg.",
+    description=(
+        "Read status for a registered or legacy Abaqus job. Prefer job_id; "
+        "job_name plus job_dir is supported, and ambiguous names are rejected."
+    ),
     annotations=READ_ONLY,
 )
-async def job_status(job_name: str) -> str:
-    """Query the status of an Abaqus job by name."""
+async def job_status(
+    job_name: str | None = None,
+    job_id: str | None = None,
+    job_dir: str | None = None,
+) -> str:
     cfg = AbaqusServerConfig()
-    ws = cfg.resolve_workspace()
-
-    # Validate job_name is a safe filename
-    from abaqus_mcp_server.security import validate_filename
-
+    workspace = cfg.resolve_workspace()
+    registry = JobRegistry(workspace)
     try:
-        validate_filename(job_name)
-    except Exception as exc:
-        return f"Error: Invalid job name: {exc}"
-
-    cli = AbaqusCLI(cfg)
-
-    # Look for job files in the jobs subdirectory, then workspace root
-    search_dirs = [ws / "jobs", ws]
-    job_dir = None
-    for d in search_dirs:
-        if (d / f"{job_name}.sta").exists() or (d / f"{job_name}.lck").exists():
-            job_dir = d
-            break
-
-    if job_dir is None:
-        return (
-            f"Job '{job_name}' not found. No .sta or .lck files found in workspace.\n"
-            f"Searched: {', '.join(str(d) for d in search_dirs)}"
+        name, directory, record, warnings = registry.resolve(
+            job_id=job_id, job_name=job_name, job_dir=job_dir
         )
-
-    status = await cli.get_job_status(job_name, cwd=job_dir)
-
+    except JobRegistryError as exc:
+        return f"Error resolving job: {exc}"
+    cli = AbaqusCLI(cfg)
+    status = await cli.get_job_status(name, cwd=directory)
+    if status == "unknown" and record is not None:
+        status = record.initial_state
     lines = [
-        f"=== Job Status: {job_name} ===",
-        f"Status: {status}",
+        f"=== Job Status: {name} ===",
+        f"job_id: {record.job_id if record else '(legacy/unregistered)'}",
+        f"directory: {directory.relative_to(workspace).as_posix() or '.'}",
+        f"status: {status}",
     ]
-
-    # Read .sta tail for progress info
-    sta_path = job_dir / f"{job_name}.sta"
-    if sta_path.exists():
-        sta_content = sta_path.read_text(encoding="utf-8", errors="replace")
-        sta_lines = sta_content.strip().splitlines()
-        if sta_lines:
-            lines.append(f"\n.sta tail (last 10 lines):")
-            for line in sta_lines[-10:]:
-                lines.append(f"  {line.strip()}")
-
-    # Read .msg for warnings/errors
-    msg_path = job_dir / f"{job_name}.msg"
-    if msg_path.exists():
-        msg_content = msg_path.read_text(encoding="utf-8", errors="replace")
-        errors = [l for l in msg_content.splitlines() if "ERROR" in l.upper()]
-        warnings = [l for l in msg_content.splitlines() if "WARNING" in l.upper()]
-        if errors:
-            lines.append(f"\nErrors ({len(errors)}):")
-            for e in errors[-20:]:
-                lines.append(f"  {e.strip()[:200]}")
-        if warnings:
-            lines.append(f"\nWarnings ({len(warnings)}):")
-            for w in warnings[-20:]:
-                lines.append(f"  {w.strip()[:200]}")
-
+    sta = directory / f"{name}.sta"
+    if sta.exists():
+        tail = "\n".join(
+            sta.read_text(encoding="utf-8", errors="replace").splitlines()[-10:]
+        )
+        lines.extend([".sta tail:", truncate_output(tail, cfg.max_output_chars)])
+    if warnings:
+        lines.append("Registry warnings: " + "; ".join(warnings[:5]))
     return "\n".join(lines)

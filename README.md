@@ -19,7 +19,9 @@ See [UPSTREAM.md](UPSTREAM.md) for provenance and the maintained differences.
 - Codex-ready `config.toml` example and Windows installer.
 - Server-level MCP instructions that teach Codex the safe Abaqus workflow.
 - Read/write/destructive MCP annotations for Codex tool approval policies.
-- Explicit confirmation gates for script execution, job submission, and cleanup.
+- Content-bound SHA-256 approval for user script execution.
+- Stable job IDs with separate background submission and synchronous solve tools.
+- Static ODB worker plus JSON payloads; selectors never enter generated source.
 - Reproducible protocol tests, including the parser fixtures missing upstream.
 - Both `ABAQUS_COMMAND` and `ABAQUS_MCP_ABAQUS_COMMAND` are supported.
 - Abaqus-specific project artifacts are excluded from the reusable server distribution.
@@ -72,6 +74,10 @@ ABAQUS_MCP_WORKSPACE_DIR = "D:\\AbaqusCodexWorkspace"
 ABAQUS_MCP_MAX_CPUS = "4"
 ABAQUS_MCP_SCRIPT_TIMEOUT = "300"
 ABAQUS_MCP_JOB_TIMEOUT = "3600"
+ABAQUS_MCP_ALLOW_HIGH_RISK_SCRIPTS = "false"
+ABAQUS_MCP_SCRIPT_MAX_BYTES = "2000000"
+ABAQUS_MCP_KEEP_TEMP_ARTIFACTS = "false"
+ABAQUS_MCP_BACKGROUND_STARTUP_TIMEOUT = "30"
 ABAQUS_MCP_LOG_LEVEL = "WARNING"
 ```
 
@@ -85,8 +91,9 @@ same Codex host.
 | `check_environment` | Read-only environment check | No |
 | `validate_workspace` | Creates workspace folders | Codex write approval |
 | `generate_script` | Writes an Abaqus Python script | Codex write approval |
-| `run_script` | Executes an Abaqus Python script | `confirmed=true` |
-| `submit_job` | Starts an Abaqus solve | `confirmed=true` |
+| `run_script` | Executes a reviewed Abaqus Python script | `confirmed=true` + SHA-256 |
+| `submit_job` | Starts a background solve and returns `job_id` | `confirmed=true` |
+| `run_job` | Runs a synchronous solve and waits | `confirmed=true` |
 | `job_status` | Reads `.sta` and `.lck` status | No |
 | `read_job_logs` | Reads solver logs | No |
 | `extract_odb_summary` | Runs Abaqus Python for ODB metadata | Codex write approval |
@@ -96,6 +103,17 @@ same Codex host.
 
 All user-controlled paths are constrained to `ABAQUS_MCP_WORKSPACE_DIR`.
 `clean_job` never deletes `.odb`, `.inp`, or `.cae`.
+
+`submit_job` uses Abaqus `background` mode and returns promptly. `run_job` uses
+`interactive` mode and reports `completed` only when the Abaqus status file has
+the success marker. Prefer `job_id` for `job_status`, `read_job_logs`, and
+`clean_job`; duplicate job names are never silently resolved.
+
+ODB extraction uses the package's fixed `odb_worker.py` and a JSON payload in a
+unique `.mcp_tmp` session. Field components and invariants are distinct,
+instance filters use `getSubset(region=...)`, HistoryOutput is read as
+`(time, value)` pairs, and CSV files are published atomically. Existing CSV
+files are not replaced unless `allow_overwrite=true` is explicit.
 
 ## Configuration
 
@@ -109,6 +127,10 @@ All user-controlled paths are constrained to `ABAQUS_MCP_WORKSPACE_DIR`.
 | `ABAQUS_MCP_JOB_TIMEOUT` | `3600` | Job timeout in seconds |
 | `ABAQUS_MCP_MAX_OUTPUT_CHARS` | `20000` | Per-tool output limit |
 | `ABAQUS_MCP_ALLOW_OVERWRITE` | `false` | Allow tool file overwrite |
+| `ABAQUS_MCP_ALLOW_HIGH_RISK_SCRIPTS` | `false` | Permit reviewed high-risk scripts |
+| `ABAQUS_MCP_SCRIPT_MAX_BYTES` | `2000000` | Maximum user script size |
+| `ABAQUS_MCP_KEEP_TEMP_ARTIFACTS` | `false` | Retain internal temp sessions for diagnosis |
+| `ABAQUS_MCP_BACKGROUND_STARTUP_TIMEOUT` | `30` | Background launcher probe limit |
 | `ABAQUS_MCP_LOG_LEVEL` | `WARNING` | Server stderr log level |
 
 ## Development and verification
@@ -132,6 +154,15 @@ after installation through the safe `check_environment` tool.
 - Execution and deletion require both Codex approval policy and server-side
   confirmation where applicable.
 - Solver success is reported only from actual Abaqus output/status files.
+- `run_script` first returns the file size, SHA-256, and AST risk findings. The
+  confirmed call must provide the same hash; obvious high-risk imports/calls are
+  blocked by default.
+
+These controls are not an operating-system sandbox. A Python script that is
+allowed to run can use the permissions of the server process, including access
+outside the configured workspace. For true isolation use a low-privilege
+Windows account, virtual machine, or dedicated compute node. AST screening is a
+preflight control and cannot detect every malicious program.
 
 ## License
 

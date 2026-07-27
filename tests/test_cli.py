@@ -13,6 +13,7 @@ EXPECTED_TOOLS = {
     "generate_script",
     "run_script",
     "submit_job",
+    "run_job",
     "job_status",
     "read_job_logs",
     "extract_odb_summary",
@@ -61,7 +62,20 @@ class TestServerStartup:
             assert tools["job_status"].annotations.readOnlyHint is True
             assert tools["generate_script"].annotations.readOnlyHint is False
             assert tools["run_script"].annotations.readOnlyHint is False
+            assert tools["run_job"].annotations.readOnlyHint is False
             assert tools["clean_job"].annotations.destructiveHint is True
+
+    @pytest.mark.asyncio
+    async def test_execution_tool_schemas_and_descriptions(self):
+        async with mcp_connection() as session:
+            result = await session.list_tools()
+            tools = {tool.name: tool for tool in result.tools}
+            run_script_schema = tools["run_script"].inputSchema["properties"]
+            assert "approved_sha256" in run_script_schema
+            assert "allow_high_risk" in run_script_schema
+            assert "background" in tools["submit_job"].description.lower()
+            assert "synchronous" in tools["run_job"].description.lower()
+            assert "check_job_status" not in str(result.tools)
 
     @pytest.mark.asyncio
     async def test_server_responds_to_ping(self):

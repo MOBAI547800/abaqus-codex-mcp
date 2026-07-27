@@ -67,3 +67,21 @@ async def test_refuses_overwrite_by_default(tmp_path):
 
     assert "already exists" in result
     assert output.read_text(encoding="utf-8") == "original"
+
+
+@pytest.mark.asyncio
+async def test_generated_script_has_atomic_manifest(tmp_path):
+    with patch(
+        "abaqus_mcp_server.tools.generate_script.AbaqusServerConfig"
+    ) as config_type:
+        config = config_type.return_value
+        config.resolve_workspace.return_value = tmp_path
+        config.allow_overwrite = False
+        result = await generate_script(
+            "cantilever_beam", "Beam", "scripts/beam.py"
+        )
+    manifests = list((tmp_path / ".mcp_state" / "scripts").glob("*.json"))
+    assert len(manifests) == 1
+    manifest = json.loads(manifests[0].read_text(encoding="utf-8"))
+    assert manifest["relative_path"] == "scripts/beam.py"
+    assert manifest["sha256"] in result

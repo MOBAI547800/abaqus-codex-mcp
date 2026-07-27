@@ -2,6 +2,32 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.0] — 2026-07-27
+
+### Added
+
+- Static ODB worker with JSON payloads and unique temporary sessions
+- Atomic CSV publication with explicit overwrite control
+- Persistent job registry and stable `job_id` resolution
+- Background `submit_job` and synchronous `run_job`
+- SHA-256-bound script approval, AST risk screening, and generation manifests
+- Package/source identity in `check_environment`
+
+### Fixed
+
+- Removed ODB selector interpolation from Python source
+- Corrected HistoryOutput `(time, value)` iteration
+- Applied instance subsets and separated field components from invariants
+- Added per-component tensor/vector CSV columns and statistics
+- Made frame, region, instance, CPU, timeout, and duplicate-job errors diagnostic
+- Terminated owned Windows process trees after synchronous timeouts
+
+### Security
+
+- High-risk scripts are disabled by default
+- Internal state and manifests use atomic writes
+- Documentation now states that script controls are not an OS sandbox
+
 ## [0.2.0] — 2026-07-27
 
 ### Added

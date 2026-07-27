@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import logging
+import hashlib
 import math
 import re
 from pathlib import Path
 
 from abaqus_mcp_server.app import mcp
+from abaqus_mcp_server.atomic_io import atomic_write_text
 from abaqus_mcp_server.config import AbaqusServerConfig
+from abaqus_mcp_server.script_policy import record_generated_script
 from abaqus_mcp_server.security import SecurityError, validate_filename, validate_path
 from abaqus_mcp_server.tool_annotations import WORKSPACE_WRITE
 
@@ -80,17 +83,30 @@ async def generate_script(
 
     script = gen_fns[task](model_name, params)
 
-    # Write the script
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(script, encoding="utf-8")
+    # Publish atomically; a manifest records provenance but never substitutes
+    # for the run_script hash check.
+    try:
+        atomic_write_text(output, script, overwrite=cfg.allow_overwrite)
+    except FileExistsError as exc:
+        return f"Error: {exc}"
+    digest = hashlib.sha256(script.encode("utf-8")).hexdigest()
+    relative_output = output.relative_to(ws).as_posix()
+    record_generated_script(
+        workspace=ws,
+        relative_path=relative_output,
+        sha256=digest,
+        task=task,
+        model_name=model_name,
+    )
 
     lines = [
         f"=== Script Generated ===",
         f"Task: {task}",
         f"Model: {model_name}",
-        f"Saved to: {output}",
+        f"Saved to: {relative_output}",
+        f"SHA-256: {digest}",
         f"",
-        f"To run this script: run_script(script_path='{output_script}')",
+        f"First inspect: run_script(script_path='{relative_output}')",
         f"",
         f"--- Script preview (first 50 lines) ---",
     ]
