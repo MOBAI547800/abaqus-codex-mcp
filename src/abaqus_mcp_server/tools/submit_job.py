@@ -1,25 +1,30 @@
-"""Submit an Abaqus analysis job for execution."""
+"""Start an Abaqus analysis in background mode and return promptly."""
 
 from __future__ import annotations
-
-import logging
-from pathlib import Path
 
 from abaqus_mcp_server.abaqus_cli import AbaqusCLI, AbaqusCLIError
 from abaqus_mcp_server.app import mcp
 from abaqus_mcp_server.config import AbaqusServerConfig
+from abaqus_mcp_server.job_registry import JobRegistry
 from abaqus_mcp_server.security import validate_path
 from abaqus_mcp_server.tool_annotations import EXECUTION
 
-logger = logging.getLogger(__name__)
+
+def _validate_cpus(cpus: int, maximum: int) -> int:
+    if isinstance(cpus, bool) or not isinstance(cpus, int):
+        raise ValueError("cpus must be an integer")
+    if not 1 <= cpus <= maximum:
+        raise ValueError(f"cpus must be between 1 and {maximum}")
+    return cpus
 
 
 @mcp.tool(
     name="submit_job",
-    description="Submit an Abaqus analysis job from an .inp file. "
-    "IMPORTANT: This starts a potentially long-running computation and MUST "
-    "be confirmed by the user. Set confirmed=True to proceed. "
-    "Returns the job name and instructions for checking status.",
+    description=(
+        "Submit an .inp analysis in Abaqus background mode and return promptly "
+        "with a stable job_id. This does not wait for solve completion. Requires "
+        "confirmed=True; monitor with job_status(job_id=...)."
+    ),
     annotations=EXECUTION,
 )
 async def submit_job(
@@ -27,65 +32,81 @@ async def submit_job(
     cpus: int = 1,
     confirmed: bool = False,
 ) -> str:
-    """Submit an Abaqus analysis job.
-
-    Args:
-        input_file: Path to the .inp file (relative to workspace).
-        cpus: Number of CPUs to use (capped by server config).
-        confirmed: Must be True to actually submit the job.
-    """
+    cfg = AbaqusServerConfig()
+    workspace = cfg.resolve_workspace()
+    try:
+        actual_cpus = _validate_cpus(cpus, cfg.max_cpus)
+        resolved = validate_path(input_file, workspace=workspace, must_exist=True)
+        if resolved.suffix.lower() != ".inp":
+            raise ValueError("input_file must have an .inp extension")
+    except (OSError, ValueError) as exc:
+        return f"Error: {exc}"
     if not confirmed:
         return (
-            "⚠️  Job submission requires confirmation. "
-            "Please call this tool again with confirmed=True to proceed.\n\n"
-            f"Input file: {input_file}\n"
-            f"CPUs: {cpus}\n\n"
-            "This will start a potentially long-running Abaqus analysis."
+            "Background job submission requires confirmation.\n"
+            f"Input: {resolved.relative_to(workspace).as_posix()}\n"
+            f"Directory: {resolved.parent.relative_to(workspace).as_posix() or '.'}\n"
+            f"CPUs: {actual_cpus}\n"
+            "Mode: background (returns before solve completion)\n"
+            "Call again with confirmed=True."
         )
+    if (resolved.parent / f"{resolved.stem}.lck").exists():
+        return f"Error: Job '{resolved.stem}' is already running (.lck exists)"
 
-    cfg = AbaqusServerConfig()
-    ws = cfg.resolve_workspace()
-
-    resolved = validate_path(input_file, workspace=ws, must_exist=True)
-
-    if resolved.suffix.lower() not in (".inp",):
-        return f"Error: Input file must be a .inp file, got: {resolved.suffix}"
-
-    job_name = resolved.stem
-
-    # Check for existing lock file (job already running)
-    lck = resolved.parent / f"{job_name}.lck"
-    if lck.exists():
-        return f"Error: Job '{job_name}' appears to be already running (.lck file exists)."
-
+    registry = JobRegistry(workspace)
+    job_id = registry.create_job_id()
+    stdout_path, stderr_path = registry.log_paths(job_id)
     cli = AbaqusCLI(cfg)
-
     try:
-        result = await cli.submit_job(
+        submission = await cli.submit_job_background(
             resolved,
-            job_name=job_name,
-            cpus=min(cpus, cfg.max_cpus),
+            job_name=resolved.stem,
+            cpus=actual_cpus,
             cwd=resolved.parent,
+            stdout_path=stdout_path,
+            stderr_path=stderr_path,
         )
     except AbaqusCLIError as exc:
-        return f"Error submitting job: {exc}"
-
-    if result.returncode != 0:
-        return (
-            f"Job submission returned non-zero exit code: {result.returncode}\n\n"
-            f"--- stderr ---\n{result.stderr[:cfg.max_output_chars]}"
+        return f"Error submitting background job: {exc}"
+    initial_state = (
+        "failed"
+        if submission.returncode not in (None, 0)
+        else (
+            "running"
+            if (resolved.parent / f"{resolved.stem}.lck").exists()
+            else "submitted"
         )
-
-    # Check job status
-    status = await cli.get_job_status(job_name, cwd=resolved.parent)
-
-    return (
-        f"=== Job Submitted ===\n"
-        f"Job name: {job_name}\n"
-        f"Input file: {resolved.name}\n"
-        f"CPUs: {min(cpus, cfg.max_cpus)}\n"
-        f"Elapsed: {result.elapsed:.1f}s\n"
-        f"Status: {status}\n\n"
-        f"Monitor with: check_job_status(job_name='{job_name}')\n"
-        f"Read logs with: read_job_logs(job_name='{job_name}')"
+    )
+    record = registry.new_record(
+        job_id=job_id,
+        job_name=resolved.stem,
+        input_file=resolved,
+        cpus=actual_cpus,
+        execution_mode="background",
+        launcher_pid=submission.pid,
+        initial_state=initial_state,
+        launcher_returncode=submission.returncode,
+    )
+    registry.save(record)
+    if initial_state == "failed":
+        stderr = stderr_path.read_text(encoding="utf-8", errors="replace")
+        return (
+            f"Background submission failed with launcher exit code "
+            f"{submission.returncode}: {stderr[:cfg.max_output_chars]}"
+        )
+    relative_dir = record.relative_directory or "."
+    return "\n".join(
+        [
+            "=== Abaqus Job Submitted in Background ===",
+            f"job_id: {record.job_id}",
+            f"job_name: {record.job_name}",
+            f"directory: {relative_dir}",
+            f"input: {record.input_file}",
+            f"cpus: {record.cpus}",
+            "execution_mode: background",
+            f"status: {initial_state}",
+            f"launcher_pid: {record.launcher_pid}",
+            f"Monitor: job_status(job_id='{record.job_id}')",
+            f"Logs: read_job_logs(job_id='{record.job_id}')",
+        ]
     )

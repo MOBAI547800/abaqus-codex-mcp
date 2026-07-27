@@ -32,6 +32,13 @@ class TestConfigDefaults:
         cfg = AbaqusServerConfig()
         assert cfg.allow_overwrite is False
 
+    def test_new_security_defaults_are_conservative(self):
+        cfg = AbaqusServerConfig()
+        assert cfg.allow_high_risk_scripts is False
+        assert cfg.keep_temp_artifacts is False
+        assert cfg.script_max_bytes == 2_000_000
+        assert cfg.background_startup_timeout == 30
+
 
 class TestConfigFromEnv:
     """Verify environment variable overrides."""
@@ -55,6 +62,17 @@ class TestConfigFromEnv:
         monkeypatch.setenv("ABAQUS_MCP_ALLOW_OVERWRITE", "true")
         cfg = AbaqusServerConfig()
         assert cfg.allow_overwrite is True
+
+    def test_script_policy_from_env(self, monkeypatch):
+        monkeypatch.setenv("ABAQUS_MCP_ALLOW_HIGH_RISK_SCRIPTS", "true")
+        monkeypatch.setenv("ABAQUS_MCP_SCRIPT_MAX_BYTES", "4096")
+        monkeypatch.setenv("ABAQUS_MCP_KEEP_TEMP_ARTIFACTS", "true")
+        monkeypatch.setenv("ABAQUS_MCP_BACKGROUND_STARTUP_TIMEOUT", "10")
+        cfg = AbaqusServerConfig()
+        assert cfg.allow_high_risk_scripts is True
+        assert cfg.script_max_bytes == 4096
+        assert cfg.keep_temp_artifacts is True
+        assert cfg.background_startup_timeout == 10
 
     def test_abaqus_command_from_env(self, monkeypatch):
         monkeypatch.setenv("ABAQUS_MCP_ABAQUS_COMMAND", r"C:\custom\abaqus.bat")

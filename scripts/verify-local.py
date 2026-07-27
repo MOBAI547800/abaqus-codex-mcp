@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import argparse
+import hashlib
 import os
 import sys
 from pathlib import Path
@@ -25,6 +26,18 @@ async def main(*, execute_smoke: bool = False) -> None:
             initialized = await session.initialize()
             print("Listing tools...", flush=True)
             tools = await session.list_tools()
+            tool_map = {tool.name: tool for tool in tools.tools}
+            required = {"submit_job", "run_job", "run_script", "job_status"}
+            missing = required - set(tool_map)
+            if missing:
+                raise RuntimeError(f"Missing required tools: {sorted(missing)}")
+            run_script_properties = tool_map["run_script"].inputSchema["properties"]
+            if "approved_sha256" not in run_script_properties:
+                raise RuntimeError("run_script schema is missing approved_sha256")
+            if "background" not in (tool_map["submit_job"].description or "").lower():
+                raise RuntimeError("submit_job description is not background-specific")
+            if "synchronous" not in (tool_map["run_job"].description or "").lower():
+                raise RuntimeError("run_job description is not synchronous-specific")
             print("Calling check_environment...", flush=True)
             environment = await session.call_tool("check_environment", {})
             print("Calling validate_workspace...", flush=True)
@@ -41,19 +54,34 @@ async def main(*, execute_smoke: bool = False) -> None:
                 smoke_path.write_text(
                     'print("ABAQUS_CODEX_MCP_SMOKE_OK")\n', encoding="utf-8"
                 )
-                print("Calling run_script with explicit confirmation...", flush=True)
+                digest = hashlib.sha256(smoke_path.read_bytes()).hexdigest()
+                print("Calling run_script approval preview...", flush=True)
+                await session.call_tool(
+                    "run_script",
+                    {
+                        "script_path": "scripts/codex_smoke.py",
+                        "timeout_sec": 60,
+                        "confirmed": False,
+                    },
+                )
+                print("Calling run_script with hash-bound confirmation...", flush=True)
                 smoke = await session.call_tool(
                     "run_script",
                     {
                         "script_path": "scripts/codex_smoke.py",
                         "timeout_sec": 60,
                         "confirmed": True,
+                        "approved_sha256": digest,
                     },
                 )
 
             print(f"Server: {initialized.serverInfo.name}")
             print(f"Instructions: {initialized.instructions}")
             print("Tools:", ", ".join(sorted(tool.name for tool in tools.tools)))
+            print(
+                "Schema: run_job present; run_script approved_sha256 present; "
+                "submit_job background and run_job synchronous descriptions verified"
+            )
             print("\ncheck_environment:")
             for block in environment.content:
                 if hasattr(block, "text"):
