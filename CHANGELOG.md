@@ -15,6 +15,14 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Honored the configured background startup probe deadline while still returning
+  early after explicit `.lck`/`.sta`, launcher failure, or a stable-running window
+- Saved background jobs as `pending` before launching Abaqus and retained
+  `failed_to_start` records and launcher diagnostics after startup failures
+- Reconciled non-zero synchronous launcher exits as `failed` when no stronger
+  status-file evidence exists
+- Resolved `import` and `from ... import` aliases during AST risk screening,
+  including `pathlib.Path.unlink` and `pathlib.Path.rmdir`
 - Removed ODB selector interpolation from Python source
 - Corrected HistoryOutput `(time, value)` iteration
 - Applied instance subsets and separated field components from invariants

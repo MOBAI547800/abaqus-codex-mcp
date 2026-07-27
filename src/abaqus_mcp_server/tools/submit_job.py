@@ -56,6 +56,23 @@ async def submit_job(
     registry = JobRegistry(workspace)
     job_id = registry.create_job_id()
     stdout_path, stderr_path = registry.log_paths(job_id)
+    pending = registry.new_record(
+        job_id=job_id,
+        job_name=resolved.stem,
+        input_file=resolved,
+        cpus=actual_cpus,
+        execution_mode="background",
+        launcher_pid=None,
+        initial_state="pending",
+    )
+    try:
+        registry.save(pending)
+    except (OSError, ValueError) as exc:
+        return (
+            "Error: Could not save pending job registry; Abaqus was not started: "
+            f"{exc}"
+        )
+
     cli = AbaqusCLI(cfg)
     try:
         submission = await cli.submit_job_background(
@@ -67,32 +84,55 @@ async def submit_job(
             stderr_path=stderr_path,
         )
     except AbaqusCLIError as exc:
-        return f"Error submitting background job: {exc}"
-    initial_state = (
-        "failed"
-        if submission.returncode not in (None, 0)
-        else (
-            "running"
-            if (resolved.parent / f"{resolved.stem}.lck").exists()
-            else "submitted"
+        message = str(exc)[:1000]
+        try:
+            registry.update(
+                pending,
+                initial_state="failed_to_start",
+                last_error=message,
+            )
+        except (OSError, ValueError) as update_exc:
+            return (
+                f"Error submitting background job; job_id: {job_id}; "
+                f"registry remains pending because failure update failed: {update_exc}; "
+                f"launcher error: {message}"
+            )
+        return (
+            f"Error submitting background job; job_id: {job_id}; "
+            f"status: failed_to_start; {message}"
         )
+    initial_state = (
+        "failed_to_start"
+        if submission.observed_state == "failed"
+        else submission.observed_state
     )
-    record = registry.new_record(
-        job_id=job_id,
-        job_name=resolved.stem,
-        input_file=resolved,
-        cpus=actual_cpus,
-        execution_mode="background",
-        launcher_pid=submission.pid,
-        initial_state=initial_state,
-        launcher_returncode=submission.returncode,
-    )
-    registry.save(record)
-    if initial_state == "failed":
+    try:
+        record = registry.update(
+            pending,
+            launcher_pid=submission.pid,
+            initial_state=initial_state,
+            launcher_returncode=submission.returncode,
+            last_error=(
+                submission.startup_message
+                if initial_state == "failed_to_start"
+                else None
+            ),
+        )
+    except (OSError, ValueError) as exc:
+        return (
+            "Warning: Abaqus launcher started but registry update failed; "
+            f"job_id: {job_id}; status remains pending; {exc}\n"
+            f"Monitor: job_status(job_id='{job_id}')\n"
+            f"Logs: read_job_logs(job_id='{job_id}')"
+        )
+    if initial_state == "failed_to_start":
         stderr = stderr_path.read_text(encoding="utf-8", errors="replace")
         return (
-            f"Background submission failed with launcher exit code "
-            f"{submission.returncode}: {stderr[:cfg.max_output_chars]}"
+            f"Background submission failed; job_id: {record.job_id}; "
+            f"status: failed_to_start; launcher exit code "
+            f"{submission.returncode}: {stderr[:cfg.max_output_chars]}\n"
+            f"Monitor: job_status(job_id='{record.job_id}')\n"
+            f"Logs: read_job_logs(job_id='{record.job_id}')"
         )
     relative_dir = record.relative_directory or "."
     return "\n".join(
@@ -106,6 +146,8 @@ async def submit_job(
             "execution_mode: background",
             f"status: {initial_state}",
             f"launcher_pid: {record.launcher_pid}",
+            f"startup_probe_seconds: {submission.startup_probe_seconds:g}",
+            f"startup_observation: {submission.startup_message}",
             f"Monitor: job_status(job_id='{record.job_id}')",
             f"Logs: read_job_logs(job_id='{record.job_id}')",
         ]

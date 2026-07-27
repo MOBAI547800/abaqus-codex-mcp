@@ -75,11 +75,18 @@ Codex 会自动运行标记为只读的环境、状态和日志工具；写文�
 `interactive` 并等待求解结束。后续查询、读日志和清理优先传 `job_id`，同名
 作业不会被静默选错。
 
+后台提交会先原子保存 `pending` 记录，再启动 Abaqus。返回结果包含
+`startup_probe_seconds` 和 `startup_observation`；即使 launcher 启动失败，
+同一 `job_id` 仍可用于状态和 launcher 日志诊断。
+
 `run_script` 使用两阶段批准：第一次调用只返回当前脚本的 SHA-256 和 AST
 风险项；第二次必须同时传 `confirmed=true` 与完全一致的
 `approved_sha256`。高风险脚本默认禁用。该机制只限制路径、绑定内容并阻止
 明显高风险代码，不是操作系统级沙箱；真正隔离应使用低权限 Windows 账户、
 虚拟机或专用计算节点。
+
+AST 检查会还原 `import os as x`、`from os import system as run` 等别名，并将
+`pathlib.Path.unlink()` / `Path.rmdir()` 视为高风险调用。
 
 ODB 提取使用固定 `odb_worker.py` 和 JSON payload，用户的 step、variable、
 component、instance、region 不会拼接进 Python 源码。临时文件位于唯一的

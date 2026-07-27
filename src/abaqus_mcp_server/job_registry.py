@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 import uuid
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -33,6 +33,8 @@ class JobRecord:
     launcher_stderr: str
     initial_state: str
     launcher_returncode: int | None = None
+    last_error: str | None = None
+    updated_at: str | None = None
 
 
 class JobRegistry:
@@ -58,6 +60,7 @@ class JobRegistry:
         launcher_pid: int | None,
         initial_state: str,
         launcher_returncode: int | None = None,
+        last_error: str | None = None,
     ) -> JobRecord:
         validate_filename(job_name)
         resolved_input = validate_path(
@@ -82,6 +85,8 @@ class JobRegistry:
             launcher_stderr=stderr,
             initial_state=initial_state,
             launcher_returncode=launcher_returncode,
+            last_error=last_error,
+            updated_at=datetime.now(timezone.utc).isoformat(),
         )
 
     def create_job_id(self) -> str:
@@ -100,6 +105,18 @@ class JobRegistry:
         path = self.jobs_dir / f"{record.job_id}.json"
         atomic_write_json(path, asdict(record))
         return path
+
+    def update(self, record: JobRecord, **changes: object) -> JobRecord:
+        """Create and atomically persist an updated record with the same ID."""
+        if "job_id" in changes and changes["job_id"] != record.job_id:
+            raise JobRegistryError("Job updates cannot change job_id")
+        updated = replace(
+            record,
+            **changes,
+            updated_at=datetime.now(timezone.utc).isoformat(),
+        )
+        self.save(updated)
+        return updated
 
     def load(self, job_id: str) -> JobRecord:
         if not _JOB_ID_RE.fullmatch(job_id):

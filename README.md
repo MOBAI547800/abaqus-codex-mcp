@@ -109,6 +109,11 @@ All user-controlled paths are constrained to `ABAQUS_MCP_WORKSPACE_DIR`.
 the success marker. Prefer `job_id` for `job_status`, `read_job_logs`, and
 `clean_job`; duplicate job names are never silently resolved.
 
+Background submission persists a `pending` registry record before Abaqus is
+started. Startup observation reports the configured probe limit and the first
+explicit launcher/`.lck`/`.sta` observation; failed starts remain queryable by
+the same `job_id`.
+
 ODB extraction uses the package's fixed `odb_worker.py` and a JSON payload in a
 unique `.mcp_tmp` session. Field components and invariants are distinct,
 instance filters use `getSubset(region=...)`, HistoryOutput is read as
@@ -157,6 +162,9 @@ after installation through the safe `check_environment` tool.
 - `run_script` first returns the file size, SHA-256, and AST risk findings. The
   confirmed call must provide the same hash; obvious high-risk imports/calls are
   blocked by default.
+- AST screening resolves imported aliases such as `import os as x` and
+  `from pathlib import Path as P`; destructive `Path.unlink()`/`Path.rmdir()`
+  calls are treated as high risk.
 
 These controls are not an operating-system sandbox. A Python script that is
 allowed to run can use the permissions of the server process, including access

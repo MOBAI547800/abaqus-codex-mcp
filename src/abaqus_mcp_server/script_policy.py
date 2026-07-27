@@ -29,6 +29,10 @@ HIGH_RISK_CALLS = {
     "os.remove",
     "os.unlink",
     "os.rmdir",
+    "pathlib.Path.unlink",
+    "pathlib.Path.rmdir",
+    "Path.unlink",
+    "Path.rmdir",
 }
 
 
@@ -81,6 +85,7 @@ def inspect_script(
 
 def _scan_tree(tree: ast.AST) -> set[str]:
     risks: set[str] = set()
+    aliases = _collect_aliases(tree)
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
@@ -92,18 +97,38 @@ def _scan_tree(tree: ast.AST) -> set[str]:
             if root in HIGH_RISK_IMPORTS:
                 risks.add(f"high-risk import: {root}")
         elif isinstance(node, ast.Call):
-            name = _call_name(node.func)
+            name = _resolve_call_name(node.func, aliases)
             if name in HIGH_RISK_CALLS or name.startswith("subprocess."):
                 risks.add(f"high-risk call: {name}")
     return risks
 
 
-def _call_name(node: ast.AST) -> str:
+def _collect_aliases(tree: ast.AST) -> dict[str, str]:
+    """Map names bound by imports back to their fully qualified targets."""
+    aliases: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for imported in node.names:
+                bound = imported.asname or imported.name.split(".", 1)[0]
+                target = imported.name if imported.asname else bound
+                aliases[bound] = target
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            for imported in node.names:
+                if imported.name == "*":
+                    continue
+                bound = imported.asname or imported.name
+                aliases[bound] = f"{node.module}.{imported.name}"
+    return aliases
+
+
+def _resolve_call_name(node: ast.AST, aliases: dict[str, str]) -> str:
     if isinstance(node, ast.Name):
-        return node.id
+        return aliases.get(node.id, node.id)
     if isinstance(node, ast.Attribute):
-        prefix = _call_name(node.value)
+        prefix = _resolve_call_name(node.value, aliases)
         return f"{prefix}.{node.attr}" if prefix else node.attr
+    if isinstance(node, ast.Call):
+        return _resolve_call_name(node.func, aliases)
     return ""
 
 

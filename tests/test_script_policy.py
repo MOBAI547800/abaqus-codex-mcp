@@ -35,6 +35,57 @@ def test_high_risk_ast_is_detected(tmp_path, source, expected):
     ).risks
 
 
+@pytest.mark.parametrize(
+    "source, expected",
+    [
+        ("import os as x\nx.system('whoami')\n", "high-risk call: os.system"),
+        (
+            "from os import system as run\nrun('whoami')\n",
+            "high-risk call: os.system",
+        ),
+        (
+            "import subprocess as sp\nsp.Popen(['cmd'])\n",
+            "high-risk call: subprocess.Popen",
+        ),
+        (
+            "from pathlib import Path\nPath('x').unlink()\n",
+            "high-risk call: pathlib.Path.unlink",
+        ),
+        (
+            "from pathlib import Path as P\nP('x').rmdir()\n",
+            "high-risk call: pathlib.Path.rmdir",
+        ),
+    ],
+)
+def test_import_aliases_and_path_deletion_are_detected(tmp_path, source, expected):
+    script = tmp_path / "aliased.py"
+    script.write_text(source)
+    risks = inspect_script(script, workspace=tmp_path, max_bytes=10000).risks
+    assert expected in risks
+
+
+def test_subprocess_alias_reports_import_and_call(tmp_path):
+    script = tmp_path / "subprocess_alias.py"
+    script.write_text("import subprocess as sp\nsp.Popen(['cmd'])\n")
+    risks = inspect_script(script, workspace=tmp_path, max_bytes=10000).risks
+    assert "high-risk import: subprocess" in risks
+    assert "high-risk call: subprocess.Popen" in risks
+
+
+def test_unknown_alias_and_normal_abaqus_imports_do_not_crash_or_false_positive(
+    tmp_path,
+):
+    script = tmp_path / "abaqus_normal.py"
+    script.write_text(
+        "from abaqus import mdb\n"
+        "from abaqusConstants import THREE_D\n"
+        "import mesh\n"
+        "from odbAccess import openOdb\n"
+        "unknown.builder().run()\n"
+    )
+    assert inspect_script(script, workspace=tmp_path, max_bytes=10000).risks == ()
+
+
 def test_syntax_encoding_and_size_errors_are_rejected(tmp_path):
     syntax = tmp_path / "syntax.py"
     syntax.write_text("if:\n")
