@@ -6,6 +6,7 @@ include README.md
 include UPSTREAM.md
 recursive-include .codex *.example
 recursive-include docs *.md
-recursive-include examples *.md *.inp
+recursive-include examples *.md *.inp *.json *.csv
+recursive-include src/abaqus_mcp_server/polishing/templates *.json
 recursive-include scripts *.ps1 *.py
 recursive-include tests *.py *.sta *.msg *.dat

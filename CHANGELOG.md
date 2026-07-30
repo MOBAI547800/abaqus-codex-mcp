@@ -2,6 +2,74 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.0] — 2026-07-30
+
+### Added
+
+- Rigid-equivalent two-station polishing-quality pipeline with periodic surface state
+- Direct roundness, straightness, `Ra`, removal-efficiency, and qualified-area outputs
+- `simulate_polishing_quality` as the fifteenth MCP tool with content-bound approval
+- Ideal, synthetic, and measured initial surfaces; four pressure-kernel choices
+- Preston-power removal, roughness surrogate, calibration CSV fitting, and explicit
+  `CALIBRATED` / `UNVERIFIED` status propagation
+- Conservative workspace cleanup inventory, dry-run plan, archive, SHA confirmation,
+  change revalidation, and receipts
+- Three real Abaqus 2025 rigid-contact verification jobs for 30 N, 20 N, and combined loading
+
+### Changed
+
+- Legacy flexible-belt builder and force calibrator remain available but are labeled legacy
+- Package coverage gate increased from 75% to 80%
+- Package version increased to 0.5.0
+
+### Validation
+
+- The D26 × L160 mm, 80 mm-zone example produces all required output files and four metrics
+- Uncalibrated example `Ra` and efficiency remain `UNVERIFIED`
+- Real rigid-contact RF errors are below 0.001%; contact locations and width order pass
+
+## [0.4.0] — 2026-07-27
+
+### Added
+
+- Strict `DualBeltPolishingConfig` schema with fixed mm/N/s/MPa/tonne units
+- Pure-Python open-belt geometry, mirroring, rotation, lineage, and force metrics
+- Fixed JSON-driven Abaqus builder and contact-metrics workers
+- `build_dual_belt_polishing_model` with SHA-256 two-stage confirmation
+- `calibrate_contact_force` with zero check, adaptive bracket, protected
+  secant/bisection iteration, cache/resume state, and independent final jobs
+- G0-G7 quality gates covering geometry, mesh, pretension, zero load,
+  calibration response, target force, force balance, energy, penetration, and pressure
+- Dual-station examples and Chinese modeling/calibration documentation
+
+### Safety
+
+- User values remain JSON data and are never inserted into Python worker source
+- Project publication and calibration state are atomic and workspace-confined
+- Mocked tests cannot produce a live calibration success claim
+- CAE-producing builders run in the noGUI CAE kernel and receive a bounded
+  model-build timeout; ordinary `abaqus python` cannot import `mdb`
+
+### Fixed
+
+- Kept the closed shell-belt winding direction continuous around the long
+  large-pulley arc
+- Located each station from the actual inclined external tangent at the
+  workpiece mid-plane instead of assuming a pulley-radius offset
+- Scoped general contact to the six intended belt/pulley and belt/workpiece
+  interfaces and added lateral belt guidance
+- Hash the generated CAE/INP artifact rather than only the normalized config
+
+### Known validation blockers
+
+- Abaqus 2025 independent reruns reached 30.000912 N (rough) and 20.000816 N
+  (fine), so G6 passes
+- G3 remains failed because the default pretension baseline is not achieved
+- G7 remains failed because `CPRESS * CNAREA` does not close with support/frame
+  reactions within 5%; no full calibration success is claimed
+- The final `create_cae=true` import exceeded its 1800 s bounded timeout; INP
+  generation and Standard solves are verified, but CAE artifact creation is not
+
 ## [0.3.0] — 2026-07-27
 
 ### Added

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "abaqus-codex-mcp"
-version = "0.3.0"
+version = "0.5.0"
 description = "Codex-ready MCP server for secure local Abaqus FEM automation"
 readme = "README.md"
 license = "MIT"
@@ -30,7 +30,7 @@ classifiers = [
 ]
 
 dependencies = [
-    "mcp>=1.28.0",
+    "mcp>=1.28.0,<2.0",
     "pydantic>=2.0",
     "pydantic-settings>=2.5.2",
 ]
@@ -59,6 +59,17 @@ abaqus-codex-mcp = "abaqus_mcp_server.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+abaqus_mcp_server = [
+    "polishing/templates/*.json",
+]
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+
+[tool.coverage.run]
+omit = [
+    "src/abaqus_mcp_server/polishing/workers/*",
+    "src/abaqus_mcp_server/polishing_quality/workers/*",
+]
