@@ -27,10 +27,18 @@ async def main(*, execute_smoke: bool = False) -> None:
             print("Listing tools...", flush=True)
             tools = await session.list_tools()
             tool_map = {tool.name: tool for tool in tools.tools}
-            required = {"submit_job", "run_job", "run_script", "job_status"}
+            required = {
+                "submit_job",
+                "run_job",
+                "run_script",
+                "job_status",
+                "simulate_polishing_quality",
+            }
             missing = required - set(tool_map)
             if missing:
                 raise RuntimeError(f"Missing required tools: {sorted(missing)}")
+            if len(tool_map) != 15:
+                raise RuntimeError(f"Expected 15 tools, found {len(tool_map)}")
             run_script_properties = tool_map["run_script"].inputSchema["properties"]
             if "approved_sha256" not in run_script_properties:
                 raise RuntimeError("run_script schema is missing approved_sha256")

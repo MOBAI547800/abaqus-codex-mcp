@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "abaqus-codex-mcp"
-version = "0.4.0"
+version = "0.5.0"
 description = "Codex-ready MCP server for secure local Abaqus FEM automation"
 readme = "README.md"
 license = "MIT"
@@ -71,4 +71,5 @@ testpaths = ["tests"]
 [tool.coverage.run]
 omit = [
     "src/abaqus_mcp_server/polishing/workers/*",
+    "src/abaqus_mcp_server/polishing_quality/workers/*",
 ]

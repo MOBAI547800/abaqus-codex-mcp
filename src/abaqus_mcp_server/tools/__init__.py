@@ -16,6 +16,7 @@ from abaqus_mcp_server.tools import (
     read_job_logs,
     run_job,
     run_script,
+    simulate_polishing_quality,
     submit_job,
     validate_workspace,
 )
@@ -27,6 +28,7 @@ __all__ = [
     "validate_workspace",
     "generate_script",
     "run_script",
+    "simulate_polishing_quality",
     "submit_job",
     "run_job",
     "job_status",

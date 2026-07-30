@@ -2,6 +2,32 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.0] — 2026-07-30
+
+### Added
+
+- Rigid-equivalent two-station polishing-quality pipeline with periodic surface state
+- Direct roundness, straightness, `Ra`, removal-efficiency, and qualified-area outputs
+- `simulate_polishing_quality` as the fifteenth MCP tool with content-bound approval
+- Ideal, synthetic, and measured initial surfaces; four pressure-kernel choices
+- Preston-power removal, roughness surrogate, calibration CSV fitting, and explicit
+  `CALIBRATED` / `UNVERIFIED` status propagation
+- Conservative workspace cleanup inventory, dry-run plan, archive, SHA confirmation,
+  change revalidation, and receipts
+- Three real Abaqus 2025 rigid-contact verification jobs for 30 N, 20 N, and combined loading
+
+### Changed
+
+- Legacy flexible-belt builder and force calibrator remain available but are labeled legacy
+- Package coverage gate increased from 75% to 80%
+- Package version increased to 0.5.0
+
+### Validation
+
+- The D26 × L160 mm, 80 mm-zone example produces all required output files and four metrics
+- Uncalibrated example `Ra` and efficiency remain `UNVERIFIED`
+- Real rigid-contact RF errors are below 0.001%; contact locations and width order pass
+
 ## [0.4.0] — 2026-07-27
 
 ### Added

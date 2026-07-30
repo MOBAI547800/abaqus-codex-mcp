@@ -17,7 +17,8 @@ from abaqus_mcp_server.tool_annotations import EXECUTION
 @mcp.tool(
     name="calibrate_contact_force",
     description=(
-        "Preview or run resumable real-Abaqus contact-force calibration for rough "
+        "Legacy flexible-shell compatibility tool. Preview or run resumable real-Abaqus "
+        "contact-force calibration for rough "
         "(30 N), fine (20 N), or both stations. Uses protected bracketing, "
         "secant/bisection, fixed ODB metrics, independent final jobs, and G0-G7. "
         "Requires confirmed=true and the preview SHA-256."

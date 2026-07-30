@@ -28,9 +28,11 @@ See [UPSTREAM.md](UPSTREAM.md) for provenance and the maintained differences.
 - Both `ABAQUS_COMMAND` and `ABAQUS_MCP_ABAQUS_COMMAND` are supported.
 - Parameterized true-cylinder, mirrored dual-belt polishing model construction.
 - Resumable 30 N / 20 N contact-force calibration with independent final reruns.
+- Rigid-equivalent two-stage quality simulation with roundness, straightness, `Ra`,
+  and efficiency outputs.
 - Abaqus-specific project artifacts are excluded from the reusable server distribution.
 
-The 0.4.0 engineering baseline has real Abaqus 2025 evidence for the independent
+The legacy 0.4.0 engineering baseline has real Abaqus 2025 evidence for the independent
 30 N and 20 N target-force reruns, but it does **not** yet pass every physical
 quality gate: pretension (G3) and pressure-area force closure (G7) remain
 blockers. The calibration tool reports `QUALITY_GATES_FAILED` instead of a false
@@ -114,6 +116,7 @@ same Codex host.
 | `clean_job` | Deletes regenerable intermediates | `confirmed=true` |
 | `build_dual_belt_polishing_model` | Builds a dual-belt CAE/INP project through a fixed worker | `confirmed=true` + config SHA-256 |
 | `calibrate_contact_force` | Runs real adaptive force calibration and G0-G7 checks | `confirmed=true` + config SHA-256 |
+| `simulate_polishing_quality` | Runs the rigid-equivalent rough/fine quality pipeline and outputs four metrics | `confirmed=true` + input-bundle SHA-256 |
 
 All user-controlled paths are constrained to `ABAQUS_MCP_WORKSPACE_DIR`.
 `clean_job` never deletes `.odb`, `.inp`, or `.cae`.
@@ -126,6 +129,10 @@ job that passes every G0-G7 gate is reported as calibrated.
 
 See [polishing model documentation](docs/POLISHING_MODEL.zh-CN.md) and
 [contact-force calibration documentation](docs/CONTACT_FORCE_CALIBRATION.zh-CN.md).
+For the recommended 0.5.0 pipeline, see
+[rigid polishing quality model](docs/RIGID_POLISHING_QUALITY_MODEL.zh-CN.md),
+[quality metrics](docs/QUALITY_METRICS.zh-CN.md), and
+[workspace cleanup](docs/WORKSPACE_CLEANUP.zh-CN.md).
 
 `submit_job` uses Abaqus `background` mode and returns promptly. `run_job` uses
 `interactive` mode and reports `completed` only when the Abaqus status file has
@@ -167,14 +174,14 @@ files are not replaced unless `allow_overwrite=true` is explicit.
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e ".[dev]"
 .\.venv\Scripts\python.exe -m pytest tests -v
-.\.venv\Scripts\python.exe -m pytest tests --cov=abaqus_mcp_server --cov-report=term-missing
+.\.venv\Scripts\python.exe -m pytest tests --cov=abaqus_mcp_server --cov-report=term-missing --cov-fail-under=80
 ```
 
 The default suite does not require Abaqus. A real local verification can be run
 after installation through the safe `check_environment` tool.
 
 GitHub Actions runs the mocked test suite on Windows with Python 3.10 and 3.14,
-enforces at least 75% package coverage, builds both distribution formats, and
+enforces at least 80% package coverage, builds both distribution formats, and
 smoke-installs the wheel. A licensed Abaqus solve remains a local verification
 because GitHub-hosted runners do not include Abaqus or its license.
 
